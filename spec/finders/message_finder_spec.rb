@@ -20,6 +20,32 @@ describe MessageFinder do
   end
 
   describe '#perform' do
+    context 'with file attachments in the message history' do
+      let(:params) { {} }
+
+      it 'provides attached files without extra storage queries during serialization' do
+        2.times do |index|
+          message = create(:message, account: account, inbox: inbox, conversation: conversation)
+          attachment = message.attachments.build(account: account, file_type: :file)
+          attachment.file.attach(io: StringIO.new('PDF content'), filename: "document-#{index}.pdf", content_type: 'application/pdf')
+          attachment.save!
+        end
+
+        attachments = message_finder.perform.flat_map(&:attachments)
+        storage_queries = []
+        track_storage = lambda do |*args|
+          sql = args.last[:sql].to_s
+          storage_queries << sql if sql.match?(/FROM "active_storage_(?:attachments|blobs)"/)
+        end
+        filenames = ActiveSupport::Notifications.subscribed(track_storage, 'sql.active_record') do
+          attachments.map { |attachment| attachment.file.blob.filename.to_s }
+        end
+
+        expect(filenames).to contain_exactly('document-0.pdf', 'document-1.pdf')
+        expect(storage_queries).to be_empty
+      end
+    end
+
     context 'with filter_internal_messages false' do
       let(:params) { { filter_internal_messages: false } }
 

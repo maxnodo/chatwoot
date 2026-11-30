@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useMapGetter } from 'dashboard/composables/store';
+import { useMapGetter, useStore } from 'dashboard/composables/store';
 import {
   MEDIA_TYPES,
   NON_FILE_TYPES,
@@ -17,6 +17,16 @@ const FILES_PEEK_LIMIT = 3;
 
 const allAttachments = useMapGetter('getSelectedChatAttachments');
 const attachmentsLoaded = useMapGetter('getSelectedChatAttachmentsLoaded');
+const selectedChat = useMapGetter('getSelectedChat');
+const store = useStore();
+
+watch(
+  () => selectedChat.value?.id,
+  id => {
+    if (id) store.dispatch('fetchAllAttachments', id);
+  },
+  { immediate: true }
+);
 const { t } = useI18n();
 
 const mediaAttachments = computed(() =>

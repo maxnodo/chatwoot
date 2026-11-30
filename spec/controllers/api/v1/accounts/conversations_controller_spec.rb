@@ -36,6 +36,19 @@ RSpec.describe 'Conversations API', type: :request do
         expect(body[:data][:payload].first[:last_message_at]).to eq(message.reload.created_at.to_f)
       end
 
+      it 'returns the latest message and the most recent non-activity message separately' do
+        incoming = create(:message, conversation: conversation, account: account, message_type: :incoming, created_at: 3.minutes.ago)
+        create(:message, conversation: conversation, account: account, message_type: :incoming, created_at: 5.minutes.ago)
+        activity = create(:message, conversation: conversation, account: account, message_type: :activity)
+
+        get "/api/v1/accounts/#{account.id}/conversations", headers: agent.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:success)
+        row = response.parsed_body.dig('data', 'payload').find { |item| item['id'] == conversation.display_id }
+        expect(row.fetch('messages').pluck('id')).to eq([activity.id])
+        expect(row.fetch('last_non_activity_message').fetch('id')).to eq(incoming.id)
+      end
+
       it 'sorts by latest public message with empty conversations last' do
         account.enable_features!(:last_message_sort)
         first = create(:message, conversation: conversation, account: account, created_at: 1.hour.ago)

@@ -13,7 +13,7 @@ class MessageFinder
   private
 
   def conversation_messages
-    @conversation.messages.includes(:attachments, :sender, sender: { avatar_attachment: [:blob] })
+    @conversation.messages.with_rendering_associations
   end
 
   def messages

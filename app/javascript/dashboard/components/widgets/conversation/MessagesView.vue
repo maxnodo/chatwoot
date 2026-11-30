@@ -383,7 +383,6 @@ export default {
       if (newChat.id === oldChat.id) {
         return;
       }
-      this.fetchAllAttachmentsFromCurrentChat();
       this.resetReplyEditorHeight();
     },
     // The link is appended once the neighbours arrive, below an already scrolled list.
@@ -407,7 +406,6 @@ export default {
 
   mounted() {
     this.addScrollListener();
-    this.fetchAllAttachmentsFromCurrentChat();
   },
 
   unmounted() {
@@ -416,9 +414,6 @@ export default {
   },
 
   methods: {
-    fetchAllAttachmentsFromCurrentChat() {
-      this.$store.dispatch('fetchAllAttachments', this.currentChat.id);
-    },
     removeBusListeners() {
       emitter.off(BUS_EVENTS.SCROLL_TO_MESSAGE, this.onScrollToMessage);
       emitter.off(BUS_EVENTS.TOGGLE_REPLY_TO_MESSAGE, this.showReplyBox);
