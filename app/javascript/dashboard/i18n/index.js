@@ -90,9 +90,8 @@ export function createDashboardI18n(locale = 'en') {
       try {
         const catalog = await loadDashboardLocale(language);
         if (catalog) i18n.global.setLocaleMessage(language, catalog);
-      } catch (error) {
+      } catch {
         // English remains available during a failed chunk download.
-        console.warn('Dashboard translations could not be loaded', error);
       }
     },
     { immediate: true }

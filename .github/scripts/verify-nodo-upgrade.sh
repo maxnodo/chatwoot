@@ -27,7 +27,7 @@ rails_args=(
   -e ENABLE_ACCOUNT_SIGNUP=false
 )
 db() {
-  docker exec staging-pg psql -v ON_ERROR_STOP=1 -At -U postgres -d chatwoot_staging "$@"
+  docker exec -i staging-pg psql -v ON_ERROR_STOP=1 -At -U postgres -d chatwoot_staging "$@"
 }
 
 for attempt in {1..30}; do
@@ -36,6 +36,13 @@ for attempt in {1..30}; do
 done
 
 docker run --rm "${rails_args[@]}" --entrypoint bundle "$baseline_image" exec rails db:chatwoot_prepare
+# The production database also has Nodo's scheduling tables. Load their DDL
+# into the fixture database without registering the external dispatcher.
+db -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role'
+sed '/^CREATE EXTENSION /d' supabase/migrations/20260512101922_scheduled_messages_setup.sql | db
+sed '/^SELECT cron.schedule(/,$d' supabase/migrations/20261004162631_add_weekly_recurring_messages.sql | db
+db < supabase/migrations/20261011210000_add_message_campaign_drafts.sql
+db < supabase/migrations/20261011223000_add_reviewable_campaign_recurrences.sql
 db -c "INSERT INTO accounts (name, created_at, updated_at, feature_flags_ext_1)
 VALUES ('Staging campaigns active', NOW(), NOW(), 129), ('Staging campaigns inactive', NOW(), NOW(), 1)"
 
@@ -44,6 +51,9 @@ expected=$'Staging campaigns active|262145\nStaging campaigns inactive|1'
 actual=$(db -c "SELECT name, feature_flags_ext_1 & 262273 FROM accounts WHERE name LIKE 'Staging campaigns %' ORDER BY name")
 [[ "$actual" == "$expected" ]]
 echo "Verified Evolution campaign flags after upgrading from the deployed Nodo image."
+
+docker run --rm "${rails_args[@]}" --entrypoint bundle "$candidate_image" \
+  exec rails runner 'Nodo::GenerateCampaignDraftsJob.perform_now'
 
 docker run -d --name staging-web "${rails_args[@]}" "$candidate_image"
 docker run -d --name staging-worker "${rails_args[@]}" "$candidate_image" bundle exec sidekiq -C config/sidekiq.yml
