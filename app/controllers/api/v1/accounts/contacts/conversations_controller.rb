@@ -38,19 +38,22 @@ class Api::V1::Accounts::Contacts::ConversationsController < Api::V1::Accounts::
 
   def navigation_previews
     scope = conversation_scope.select(:id, :display_id, :created_at)
-    conversations = conversation_with_neighbours(params[:conversation_id], scope: scope)
+    current_display_id = params[:conversation_id].to_i
+    conversations = conversation_with_neighbours(current_display_id, scope: scope)
     conversations.map do |conversation|
       {
         id: conversation.display_id,
         created_at: conversation.created_at.to_i,
         meta: { sender: { name: @contact.name } },
-        messages: conversation.display_id == params[:conversation_id].to_i ? [] : [message_preview(conversation.id)].compact
+        messages: conversation.display_id == current_display_id ? [] : [message_preview(conversation.id)].compact
       }
     end
   end
 
   def message_preview(conversation_id)
-    messages = Current.account.messages.where(conversation_id: conversation_id).reorder(created_at: :desc, id: :desc)
+    messages = Current.account.messages.where(conversation_id: conversation_id)
+                      .select(:id, :content, :content_type, :message_type, :created_at, "content_attributes -> 'email' ->> 'subject' AS preview_subject")
+                      .reorder(created_at: :desc, id: :desc)
     message = messages.where.not(message_type: :activity).first || messages.first
     return unless message
 
@@ -60,7 +63,7 @@ class Api::V1::Accounts::Contacts::ConversationsController < Api::V1::Accounts::
       content_type: message.content_type,
       message_type: message.message_type_before_type_cast,
       created_at: message.created_at.to_i,
-      content_attributes: { email: { subject: message.content_attributes.to_h.dig('email', 'subject') } }
+      content_attributes: { email: { subject: message[:preview_subject] } }
     }
     attachments = message.attachments.pluck(:file_type)
     preview[:attachments] = attachments.map { |file_type| { file_type: file_type } } if attachments.any?

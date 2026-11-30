@@ -13,10 +13,12 @@ class MoveNodoApiCampaignFeatureFlag < ActiveRecord::Migration[7.1]
   private
 
   def move_flag(from, to)
+    masks = from | to
     execute <<~SQL
       UPDATE accounts
-      SET feature_flags_ext_1 = (feature_flags_ext_1 & ~#{from}) | #{to}
-      WHERE (feature_flags_ext_1 & #{from}) <> 0
+      SET feature_flags_ext_1 = (feature_flags_ext_1 & ~#{masks})
+        | CASE WHEN (feature_flags_ext_1 & #{from}) <> 0 THEN #{to} ELSE 0 END
+      WHERE (feature_flags_ext_1 & #{masks}) <> 0
     SQL
   end
 end

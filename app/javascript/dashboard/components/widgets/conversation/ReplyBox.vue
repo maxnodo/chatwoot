@@ -715,7 +715,6 @@ export default {
       const current = this.message ? `${this.message}\n\n` : '';
       this.message = `${current}${text}`;
     },
-    },
     restoreQuotedEmail() {
       if (!this.isQuoteRemoved) {
         return false;

@@ -77,21 +77,23 @@ const resolveContent = message =>
 
 // Raw content, so the open conversation's contact never changes the results
 const records = computed(() =>
-  cannedResponses.value.map(({ id, short_code: shortCode, content, files = [] }) => {
-    const plainText = getPlainText(content)
-      .normalize('NFC')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return {
-      id,
-      content,
-      shortCode,
-      plainText,
-      searchShortCode: normalizeForSearch(shortCode),
-      searchText: normalizeForSearch(plainText),
-      files,
-    };
-  })
+  cannedResponses.value.map(
+    ({ id, short_code: shortCode, content, files = [] }) => {
+      const plainText = getPlainText(content)
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return {
+        id,
+        content,
+        shortCode,
+        plainText,
+        searchShortCode: normalizeForSearch(shortCode),
+        searchText: normalizeForSearch(plainText),
+        files,
+      };
+    }
+  )
 );
 
 const filteredRecords = computed(() => {
@@ -117,6 +119,7 @@ const items = computed(() =>
 const onSelect = item => emit('replace', item.content, item.files);
 
 const isImage = file => file.file_type?.startsWith('image/');
+const extension = file => file.filename?.split('.').pop().toUpperCase();
 
 onMounted(() => store.dispatch('getCannedResponse'));
 </script>
@@ -153,7 +156,9 @@ onMounted(() => store.dispatch('getCannedResponse'));
           <span
             v-else
             class="flex items-center justify-center size-12 text-xs font-medium bg-n-slate-3 text-n-slate-11 rounded"
-          >PDF</span>
+          >
+            {{ extension(file) }}
+          </span>
         </template>
       </div>
     </template>
