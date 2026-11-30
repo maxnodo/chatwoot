@@ -8,7 +8,6 @@ class Captain::Copilot::TurnService < Llm::BaseAiService
   include Captain::Copilot::TurnPrompt
 
   MAX_MODEL_CALLS = 20
-  SCHEDULED_MESSAGE_TOOLS = %w[schedule_message list_scheduled_messages cancel_scheduled_message update_scheduled_message].freeze
   # Tools that read one record or search Captain's knowledge. get_data and review_conversations read many conversations.
   TOOLS = [Captain::Tools::SearchDocumentationService, Captain::Tools::Copilot::GetConversationService,
            Captain::Tools::Copilot::GetContactService, Captain::Tools::Copilot::GetArticleService,
@@ -57,13 +56,11 @@ class Captain::Copilot::TurnService < Llm::BaseAiService
   def build_tools
     tools = TOOLS.map { |tool| tool.new(@assistant, user: @user) } +
             WORKFLOW_TOOLS.map { |tool| tool.new(@assistant, user: @user, run: @run, lease_token: @token) }
-    (tools + scheduled_message_tools).select(&:active?).each { |tool| wrap_tool(tool) }
+    (tools + custom_tools).select(&:active?).each { |tool| wrap_tool(tool) }
   end
 
-  def scheduled_message_tools
-    return [] unless @conversation&.inbox&.channel_type == 'Channel::Api'
-
-    @assistant.custom_tools.enabled.where(slug: SCHEDULED_MESSAGE_TOOLS).map do |custom_tool|
+  def custom_tools
+    @assistant.custom_tools.user_defined.enabled.map do |custom_tool|
       custom_tool.tool(@assistant, base_class: Captain::Tools::CustomHttpTool, conversation: @conversation)
     end
   end

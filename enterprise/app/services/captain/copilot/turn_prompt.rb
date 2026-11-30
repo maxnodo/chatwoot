@@ -28,7 +28,8 @@ module Captain::Copilot::TurnPrompt
       If the language is unclear, answer in #{@account.locale_english_name}.
       The turn started at #{now.utc.iso8601} UTC, or #{now.in_time_zone('Europe/Madrid').iso8601} in Europe/Madrid.
       Use these times to resolve requested dates for scheduled messages and send timestamps in UTC.
-      Run a tool that creates, changes, or cancels a scheduled message only after the agent explicitly requests the operation.
+      Use the open conversation's display ID for scheduling and campaign tools.
+      Only use a custom tool that sends, schedules, approves, changes, or cancels a delivery after the agent explicitly requests the operation.
     TEXT
     { role: 'system', content: content.strip }
   end

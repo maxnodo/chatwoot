@@ -4,21 +4,29 @@ class Captain::Tools::CustomHttpTool < Captain::Tools::BaseTool
     false
   end
 
+  CONVERSATION_PARAMETERS = %w[conversation_id conversation_display_id].freeze
+
   attr_reader :custom_tool
 
   def initialize(assistant, custom_tool, conversation: nil)
     @custom_tool = custom_tool
     @conversation = conversation
+    @conversation_parameter = custom_tool.param_schema.pluck('name').find { |name| CONVERSATION_PARAMETERS.include?(name) }
     super(assistant)
   end
 
   def active?
-    @custom_tool.enabled?
+    @custom_tool.enabled? && (@conversation_parameter.blank? || @conversation.present?)
   end
 
   def execute(**params)
-    if params.key?(:conversation_display_id) && params[:conversation_display_id].to_s != @conversation.display_id.to_s
-      return { error: 'Select the conversation before using its scheduled messages.' }
+    if @conversation_parameter
+      requested_id = params[@conversation_parameter.to_sym]
+      if @conversation.blank? || (requested_id.present? && requested_id.to_s != @conversation.display_id.to_s)
+        return { error: 'Open the conversation you want to use with this tool.' }
+      end
+
+      params[@conversation_parameter.to_sym] = @conversation.display_id
     end
 
     http_tool = Captain::Tools::PublicHttpTool.new(assistant, @custom_tool)
