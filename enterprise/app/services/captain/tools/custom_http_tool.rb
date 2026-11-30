@@ -1,14 +1,8 @@
-# V1-compatible wrapper for custom HTTP tools.
-#
-# V2's HttpTool inherits from Agents::Tool which overrides execute(tool_context, **params),
-# making it incompatible with V1's RubyLLM pipeline that calls execute(**keyword_args).
-#
-# This class bridges the gap: it inherits from BaseTool (RubyLLM::Tool) for V1 compatibility
-# and delegates the actual HTTP execution to HttpTool#perform.
 class Captain::Tools::CustomHttpTool < Captain::Tools::BaseTool
-  # BaseTool prepends Instrumentation, but our execute() shadows it in the MRO.
-  # Re-prepend so Langfuse captures tool call input/output/timing.
-  prepend Captain::Tools::Instrumentation
+  # Verified parameters are filled by PublicHttpTool from the conversation, just as in the assistant.
+  def self.model_fills_verified_values?
+    false
+  end
 
   attr_reader :custom_tool
 
@@ -23,7 +17,11 @@ class Captain::Tools::CustomHttpTool < Captain::Tools::BaseTool
   end
 
   def execute(**params)
-    http_tool = Captain::Tools::HttpTool.new(assistant, @custom_tool)
+    if params.key?(:conversation_display_id) && params[:conversation_display_id].to_s != @conversation.display_id.to_s
+      return { error: 'Select the conversation before using its scheduled messages.' }
+    end
+
+    http_tool = Captain::Tools::PublicHttpTool.new(assistant, @custom_tool)
     http_tool.perform(build_tool_context, **params)
   end
 

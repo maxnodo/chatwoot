@@ -144,6 +144,7 @@ export const actions = {
     try {
       const { data } = await ContactAPI.getConversations(contactId, {
         conversationId,
+        preview: true,
       });
       commit(types.default.SET_CONVERSATION_NEIGHBOURS, {
         id: conversationId,

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+candidate_image=${1:?Candidate image required}
+baseline_image=ghcr.io/maxnodo/chatwoot@sha256:7279678e91b5e24b89cfbb1b4fc7843a51dc922ab1d390180bfe970da1521fa7
+
+docker pull "$baseline_image"
+docker pull "$candidate_image"
+docker pull pgvector/pgvector:pg16
+docker pull redis:alpine
+
+docker network create --internal nodo-staging
+docker run -d --name staging-pg --network nodo-staging \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=chatwoot_staging pgvector/pgvector:pg16
+docker run -d --name staging-redis --network nodo-staging redis:alpine
+
+rails_args=(
+  --network nodo-staging
+  -e RAILS_ENV=production
+  -e RAILS_LOG_TO_STDOUT=true
+  -e SECRET_KEY_BASE=isolated-chatwoot-staging-fixtures-only
+  -e POSTGRES_HOST=staging-pg
+  -e POSTGRES_DATABASE=chatwoot_staging
+  -e POSTGRES_USERNAME=postgres
+  -e POSTGRES_PASSWORD=
+  -e REDIS_URL=redis://staging-redis:6379/0
+  -e ENABLE_ACCOUNT_SIGNUP=false
+)
+db() {
+  docker exec staging-pg psql -v ON_ERROR_STOP=1 -At -U postgres -d chatwoot_staging "$@"
+}
+
+for attempt in {1..30}; do
+  if docker exec staging-pg pg_isready -U postgres -d chatwoot_staging; then break; fi
+  sleep 2
+done
+
+docker run --rm "${rails_args[@]}" --entrypoint bundle "$baseline_image" exec rails db:chatwoot_prepare
+db -c "INSERT INTO accounts (name, created_at, updated_at, feature_flags_ext_1)
+VALUES ('Staging campaigns active', NOW(), NOW(), 129), ('Staging campaigns inactive', NOW(), NOW(), 1)"
+
+docker run --rm "${rails_args[@]}" --entrypoint bundle "$candidate_image" exec rails db:chatwoot_prepare
+expected=$'Staging campaigns active|262145\nStaging campaigns inactive|1'
+actual=$(db -c "SELECT name, feature_flags_ext_1 FROM accounts WHERE name LIKE 'Staging campaigns %' ORDER BY name")
+[[ "$actual" == "$expected" ]]
+echo "Verified Evolution campaign flags after upgrading from the deployed Nodo image."
+
+docker run -d --name staging-web "${rails_args[@]}" "$candidate_image"
+docker run -d --name staging-worker "${rails_args[@]}" "$candidate_image" bundle exec sidekiq -C config/sidekiq.yml
+
+for attempt in {1..30}; do
+  if docker exec staging-web ruby -rnet/http -e 'exit(Net::HTTP.get_response(URI("http://localhost:3000/health")).is_a?(Net::HTTPSuccess))'; then
+    if docker logs staging-worker 2>&1 | ruby -e 'exit(STDIN.read.include?("Starting processing"))'; then
+      test "$(docker inspect -f '{{.State.Running}}' staging-worker)" = true
+      echo "Rails health check passed and Sidekiq entered the processing loop."
+      exit 0
+    fi
+  fi
+  sleep 2
+done
+
+docker logs --tail 80 staging-web
+docker logs --tail 80 staging-worker
+exit 1

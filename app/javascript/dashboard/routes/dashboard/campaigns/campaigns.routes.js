@@ -8,6 +8,7 @@ import WhatsAppCampaignsPage from './pages/WhatsAppCampaignsPage.vue';
 import EvolutionCampaignsPage from './pages/EvolutionCampaignsPage.vue';
 // NODO PATCH 13
 import TelegramCampaignsPage from './pages/TelegramCampaignsPage.vue';
+import WhatsAppCampaignFormPage from './pages/WhatsAppCampaignFormPage.vue';
 import WhatsAppCampaignAnalyticsPage from './pages/WhatsAppCampaignAnalyticsPage.vue';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 
@@ -59,10 +60,7 @@ const campaignsRoutes = {
         {
           path: 'whatsapp',
           name: 'campaigns_whatsapp_index',
-          meta: {
-            ...meta,
-            featureFlag: FEATURE_FLAGS.WHATSAPP_CAMPAIGNS,
-          },
+          meta,
           component: WhatsAppCampaignsPage,
         },
         // NODO PATCH 6: tab Evolution (Channel::Api) en sidebar de Campañas
@@ -87,13 +85,22 @@ const campaignsRoutes = {
           component: TelegramCampaignsPage,
         },
         {
+          path: 'whatsapp/new',
+          name: 'campaigns_whatsapp_new',
+          meta,
+          component: WhatsAppCampaignFormPage,
+        },
+        {
           path: 'whatsapp/:campaignId/analytics',
           name: 'campaigns_whatsapp_analytics',
-          meta: {
-            ...meta,
-            featureFlag: FEATURE_FLAGS.WHATSAPP_CAMPAIGNS,
-          },
+          meta,
           component: WhatsAppCampaignAnalyticsPage,
+        },
+        {
+          path: 'whatsapp/:campaignId',
+          name: 'campaigns_whatsapp_edit',
+          meta,
+          component: WhatsAppCampaignFormPage,
         },
       ],
     },

@@ -1,0 +1,37 @@
+name: Verify Nodo Chatwoot upgrade
+
+on:
+  push:
+    branches: [codex/nodo-chatwoot-4.20.2]
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+      redis:
+        image: redis:alpine
+        ports: ['6379:6379']
+    env:
+      RAILS_ENV: test
+      POSTGRES_HOST: localhost
+      SECRET_KEY_BASE: isolated-chatwoot-ci-fixtures-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec rails db:create db:schema:load
+      - run: |
+          bundle exec rspec \
+            spec/controllers/api/v1/accounts/contacts/conversations_controller_spec.rb \
+            spec/enterprise/controllers/enterprise/api/v1/accounts/contacts/conversations_controller_spec.rb

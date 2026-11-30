@@ -61,13 +61,17 @@ RSpec.describe '/api/v1/accounts/{account.id}/contacts/:id/conversations', type:
         end
       end
 
-      it 'returns only the most recent conversations' do
-        create_list(:conversation, 25, account: account, inbox: inbox_1, contact: contact, contact_inbox: contact_inbox_1)
+      it 'includes older conversations with recent activity within the 25 conversation limit' do
+        create_list(:conversation, 25, account: account, inbox: inbox_1, contact: contact, contact_inbox: contact_inbox_1,
+                                       created_at: 1.day.ago, last_activity_at: 1.day.ago)
+        older_conversation = create(:conversation, account: account, inbox: inbox_1, contact: contact, contact_inbox: contact_inbox_1,
+                                                   created_at: 1.year.ago, last_activity_at: Time.current)
 
         get "/api/v1/accounts/#{account.id}/contacts/#{contact.id}/conversations", headers: admin.create_new_auth_token
 
         expect(response).to have_http_status(:success)
         expect(response.parsed_body['payload'].length).to eq 25
+        expect(response.parsed_body['payload'].first['id']).to eq older_conversation.display_id
       end
     end
   end
@@ -108,6 +112,38 @@ RSpec.describe '/api/v1/accounts/{account.id}/contacts/:id/conversations', type:
           params: { conversation_id: current.display_id }, headers: agent.create_new_auth_token
 
       expect(response.parsed_body['payload'].pluck('id')).to eq [older.display_id, current.display_id, newer.display_id]
+    end
+
+    it 'returns previews for the permitted neighbours with fewer database queries' do
+      create(:conversation, account: account, inbox: inbox_2, contact: contact, contact_inbox: contact_inbox_2, created_at: 36.hours.ago)
+      message = create(:message, :with_attachment, account: account, conversation: older, sender: contact, content: 'Earlier reply')
+      create(:message, account: account, conversation: older, message_type: :activity, content: 'Status changed')
+      path = "/api/v1/accounts/#{account.id}/contacts/#{contact.id}/conversations"
+      headers = agent.create_new_auth_token
+      params = { conversation_id: current.display_id }
+
+      get path, params: params, headers: headers
+      full_queries = sql_query_count { get path, params: params, headers: headers }
+      full_size = response.body.bytesize
+      preview_queries = sql_query_count { get path, params: params.merge(preview: true), headers: headers }
+
+      expect(response).to have_http_status(:ok)
+      payload = response.parsed_body['payload']
+      expect(payload.pluck('id')).to eq [older.display_id, current.display_id, newer.display_id]
+      expect(payload.first['messages'].first).to include(
+        'id' => message.id, 'content' => 'Earlier reply', 'attachments' => [{ 'file_type' => 'image' }]
+      )
+      expect(payload.second['messages']).to be_empty
+      expect(preview_queries * 2).to be < full_queries
+      expect(response.body.bytesize * 2).to be < full_size
+      puts "Conversation history: #{full_queries} -> #{preview_queries} SQL queries, #{full_size} -> #{response.body.bytesize} bytes"
+    end
+
+    def sql_query_count
+      count = 0
+      listener = ->(_event, _start, _finish, _id, payload) { count += 1 unless payload[:cached] || %w[SCHEMA TRANSACTION].include?(payload[:name]) }
+      ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') { yield }
+      count
     end
   end
 end

@@ -18,6 +18,11 @@ on:
         required: true
         default: 'v4.17.1-nodo.1'
 
+      verify_upgrade:
+        description: 'Boot the versioned image against an isolated 4.18.0 Nodo database'
+        type: boolean
+        default: false
+
       existing_candidate_tag:
         description: 'Promote an already tested tag without rebuilding (leave empty to build)'
         required: false
@@ -119,6 +124,12 @@ jobs:
             docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE:$SOURCE_TAG"
           fi
           docker buildx imagetools inspect "$IMAGE:$TARGET_TAG"
+
+      - name: Verify upgrade from Nodo 4.18.0
+        if: inputs.verify_upgrade && steps.tags.outputs.pisa_latest == 'false'
+        env:
+          CANDIDATE_IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/chatwoot:${{ steps.tags.outputs.img_tag }}
+        run: bash .github/scripts/verify-nodo-upgrade.sh "$CANDIDATE_IMAGE"
 
       - name: Summary
         run: |
