@@ -14,7 +14,7 @@ class MoveNodoApiCampaignFeatureFlag < ActiveRecord::Migration[7.1]
 
   def move_flag(from, to)
     masks = from | to
-    execute <<~SQL
+    execute <<~SQL.squish
       UPDATE accounts
       SET feature_flags_ext_1 = (feature_flags_ext_1 & ~#{masks})
         | CASE WHEN (feature_flags_ext_1 & #{from}) <> 0 THEN #{to} ELSE 0 END

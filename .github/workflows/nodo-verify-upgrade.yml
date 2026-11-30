@@ -34,4 +34,5 @@ jobs:
       - run: |
           bundle exec rspec \
             spec/controllers/api/v1/accounts/contacts/conversations_controller_spec.rb \
-            spec/enterprise/controllers/enterprise/api/v1/accounts/contacts/conversations_controller_spec.rb
+            spec/enterprise/controllers/enterprise/api/v1/accounts/contacts/conversations_controller_spec.rb \
+            spec/enterprise/services/captain/copilot/turn_service_spec.rb

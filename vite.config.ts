@@ -14,4 +14,18 @@ export default defineConfig({
     },
   },
   resolve: { alias: aliases },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // Group the lazy catalogs so selecting a language makes one request.
+          const locale = id.match(
+            /\/dashboard\/i18n\/locale\/([^/]+)\/[^/]+\.json$/
+          )?.[1];
+          if (locale && locale !== 'en') return `dashboard-locale-${locale}`;
+          return undefined;
+        },
+      },
+    },
+  },
 });

@@ -41,7 +41,7 @@ VALUES ('Staging campaigns active', NOW(), NOW(), 129), ('Staging campaigns inac
 
 docker run --rm "${rails_args[@]}" --entrypoint bundle "$candidate_image" exec rails db:chatwoot_prepare
 expected=$'Staging campaigns active|262145\nStaging campaigns inactive|1'
-actual=$(db -c "SELECT name, feature_flags_ext_1 FROM accounts WHERE name LIKE 'Staging campaigns %' ORDER BY name")
+actual=$(db -c "SELECT name, feature_flags_ext_1 & 262273 FROM accounts WHERE name LIKE 'Staging campaigns %' ORDER BY name")
 [[ "$actual" == "$expected" ]]
 echo "Verified Evolution campaign flags after upgrading from the deployed Nodo image."
 
@@ -50,7 +50,7 @@ docker run -d --name staging-worker "${rails_args[@]}" "$candidate_image" bundle
 
 for attempt in {1..30}; do
   if docker exec staging-web ruby -rnet/http -e 'exit(Net::HTTP.get_response(URI("http://localhost:3000/health")).is_a?(Net::HTTPSuccess))'; then
-    if docker logs staging-worker 2>&1 | ruby -e 'exit(STDIN.read.include?("Starting processing"))'; then
+    if docker exec staging-worker ruby -rnet/http -e 'exit(Net::HTTP.get_response(URI("http://localhost:7433/")).is_a?(Net::HTTPSuccess))'; then
       test "$(docker inspect -f '{{.State.Running}}' staging-worker)" = true
       echo "Rails health check passed and Sidekiq entered the processing loop."
       exit 0

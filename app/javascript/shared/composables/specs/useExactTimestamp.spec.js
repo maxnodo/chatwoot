@@ -1,4 +1,4 @@
-import messages from 'dashboard/i18n';
+import { dashboardLocales as LOCALES } from 'dashboard/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -8,9 +8,6 @@ vi.mock('vue-i18n');
 
 // Feb 10 2021, 3:35:43 PM UTC
 const TIMESTAMP = 1612971343;
-
-// The languages the dashboard registers, so a newly shipped one is covered.
-const LOCALES = Object.keys(messages);
 
 describe('useExactTimestamp', () => {
   // Expectations are in UTC; vitest runs with TZ=UTC in CI.

@@ -52,7 +52,8 @@ class Api::V1::Accounts::Contacts::ConversationsController < Api::V1::Accounts::
 
   def message_preview(conversation_id)
     messages = Current.account.messages.where(conversation_id: conversation_id)
-                      .select(:id, :content, :content_type, :message_type, :created_at, "content_attributes -> 'email' ->> 'subject' AS preview_subject")
+                      .select(:id, :content, :content_type, :message_type, :created_at,
+                              "content_attributes -> 'email' ->> 'subject' AS preview_subject")
                       .reorder(created_at: :desc, id: :desc)
     message = messages.where.not(message_type: :activity).first || messages.first
     return unless message
@@ -75,7 +76,7 @@ class Api::V1::Accounts::Contacts::ConversationsController < Api::V1::Accounts::
     order = direction == :older ? :desc : :asc
 
     scope.where("(conversations.created_at, conversations.id) #{comparison} (?, ?)", conversation.created_at, conversation.id)
-      .order(created_at: order, id: order)
-      .first
+         .order(created_at: order, id: order)
+         .first
   end
 end

@@ -46,6 +46,30 @@ RSpec.describe Captain::Copilot::TurnService do
     expect(without_docs.instance_variable_get(:@messages).first[:content]).not_to include('search_chatwoot_docs')
   end
 
+  it 'keeps a Nodo scheduling tool scoped to the open API conversation' do
+    inbox = create(:channel_api, account: account).inbox
+    conversation = create(:conversation, account: account, inbox: inbox)
+    run.update!(conversation_id: conversation.display_id)
+    params = [{ 'name' => 'conversation_display_id', 'type' => 'integer', 'description' => 'Open conversation ID' }]
+    create(:captain_custom_tool, account: account, assistant: thread.assistant, slug: 'list_scheduled_messages', param_schema: params)
+    allow(SafeFetch).to receive(:fetch).and_yield(Struct.new(:tempfile).new(StringIO.new('[]')))
+
+    tool = service.instance_variable_get(:@tools).find { |entry| entry.name == 'list_scheduled_messages' }
+    arguments = { conversation_display_id: conversation.display_id }
+    service.send(:start_tool_call, RubyLLM::ToolCall.new(id: 'nodo-ok', name: tool.name, arguments: arguments))
+
+    expect(tool.call(**arguments)).to eq('[]')
+    expect(SafeFetch).to have_received(:fetch).with(
+      'https://api.example.com/endpoint',
+      hash_including(headers: hash_including('X-Chatwoot-Conversation-Display-Id' => conversation.display_id.to_s))
+    ).once
+
+    other_conversation = { conversation_display_id: conversation.display_id + 1 }
+    service.send(:start_tool_call, RubyLLM::ToolCall.new(id: 'nodo-denied', name: tool.name, arguments: other_conversation))
+    expect(tool.call(**other_conversation)).to include(:error)
+    expect(SafeFetch).to have_received(:fetch).once
+  end
+
   # RubyLLM calls these around every tool call.
   it 'writes one plain line per step, marks a failed step, and adds a warning line for a failed tool without a step line' do
     service.send(:start_tool_call, RubyLLM::ToolCall.new(id: 'call-1', name: 'search_contacts', arguments: {}))

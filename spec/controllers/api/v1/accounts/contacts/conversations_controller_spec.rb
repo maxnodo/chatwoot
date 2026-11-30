@@ -116,8 +116,10 @@ RSpec.describe '/api/v1/accounts/{account.id}/contacts/:id/conversations', type:
 
     it 'returns previews for the permitted neighbours with fewer database queries' do
       create(:conversation, account: account, inbox: inbox_2, contact: contact, contact_inbox: contact_inbox_2, created_at: 36.hours.ago)
-      message = create(:message, :with_attachment, account: account, conversation: older, sender: contact, content: 'Earlier reply')
-      create(:message, account: account, conversation: older, message_type: :activity, content: 'Status changed')
+      message = create(:message, :with_attachment, account: account, conversation: older, sender: contact,
+                                                   content: 'Earlier reply', created_at: 10.seconds.from_now)
+      create(:message, account: account, conversation: older, message_type: :activity,
+                       content: 'Status changed', created_at: 20.seconds.from_now)
       path = "/api/v1/accounts/#{account.id}/contacts/#{contact.id}/conversations"
       headers = agent.create_new_auth_token
       params = { conversation_id: current.display_id }
@@ -139,10 +141,10 @@ RSpec.describe '/api/v1/accounts/{account.id}/contacts/:id/conversations', type:
       puts "Conversation history: #{full_queries} -> #{preview_queries} SQL queries, #{full_size} -> #{response.body.bytesize} bytes"
     end
 
-    def sql_query_count
+    def sql_query_count(&)
       count = 0
       listener = ->(_event, _start, _finish, _id, payload) { count += 1 unless payload[:cached] || %w[SCHEMA TRANSACTION].include?(payload[:name]) }
-      ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') { yield }
+      ActiveSupport::Notifications.subscribed(listener, 'sql.active_record', &)
       count
     end
   end
