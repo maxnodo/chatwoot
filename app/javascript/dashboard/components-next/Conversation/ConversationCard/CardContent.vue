@@ -6,6 +6,7 @@ import UnreadBadge from './UnreadBadge.vue';
 
 defineProps({
   lastMessage: { type: Object, default: null },
+  whatsappHistoryAvailable: { type: Boolean, default: false },
   voiceCallStatus: { type: String, default: '' },
   voiceCallDirection: { type: String, default: '' },
   unreadCount: { type: Number, default: 0 },
@@ -39,7 +40,11 @@ defineProps({
       :class="unreadCount > 0 ? 'text-n-slate-12' : 'text-n-slate-11'"
     >
       <Icon icon="i-lucide-info" class="size-3.5" />
-      {{ $t(`CHAT_LIST.NO_MESSAGES`) }}
+      {{
+        whatsappHistoryAvailable
+          ? $t('SIDEBAR.WHATSAPP')
+          : $t('CHAT_LIST.NO_MESSAGES')
+      }}
     </span>
 
     <UnreadBadge :count="unreadCount" :align-bottom="showExpandedPreview" />

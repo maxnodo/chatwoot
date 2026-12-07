@@ -74,9 +74,14 @@ const conversationListRequest = useAbortableRequest();
 
 // actions
 const actions = {
-  getConversation: async ({ commit, dispatch }, conversationId) => {
+  getConversation: async (
+    { commit, dispatch, rootGetters },
+    conversationId
+  ) => {
+    const accountId = rootGetters.getCurrentAccountId;
     try {
       const response = await ConversationApi.show(conversationId);
+      if (rootGetters.getCurrentAccountId !== accountId) return;
       // API refreshes can run in the background after reconnecting. Use the
       // list merge to preserve local message state without moving the agent's
       // scroll position or marking messages as read.

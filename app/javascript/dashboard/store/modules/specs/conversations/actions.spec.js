@@ -168,6 +168,11 @@ describe('#actions', () => {
   });
 
   describe('#getConversation', () => {
+    let rootGetters;
+    beforeEach(() => {
+      rootGetters = { getCurrentAccountId: 1 };
+    });
+
     it('sends correct actions if API is success', async () => {
       axios.get.mockResolvedValue({
         data: {
@@ -176,7 +181,7 @@ describe('#actions', () => {
           meta: { sender: { id: 1, name: 'Contact 1' } },
         },
       });
-      await actions.getConversation({ commit, dispatch }, 1);
+      await actions.getConversation({ commit, dispatch, rootGetters }, 1);
       expect(commit.mock.calls).toEqual([
         [
           types.SET_ALL_CONVERSATION,
@@ -197,8 +202,27 @@ describe('#actions', () => {
     });
     it('sends correct actions if API is error', async () => {
       axios.get.mockRejectedValue({ message: 'Incorrect header' });
-      await actions.getConversation({ commit });
+      await actions.getConversation({ commit, rootGetters });
       expect(commit.mock.calls).toEqual([]);
+    });
+
+    it('discards a row response after switching accounts', async () => {
+      let completeRequest;
+      axios.get.mockReturnValue(
+        new Promise(resolve => {
+          completeRequest = resolve;
+        })
+      );
+      const request = actions.getConversation(
+        { commit, dispatch, rootGetters },
+        27
+      );
+      rootGetters.getCurrentAccountId = 2;
+      completeRequest({ data: { id: 27, meta: { sender: { id: 1 } } } });
+
+      await request;
+      expect(commit).not.toHaveBeenCalled();
+      expect(dispatch).not.toHaveBeenCalled();
     });
   });
   describe('#muteConversation', () => {
@@ -208,8 +232,8 @@ describe('#actions', () => {
       expect(commit.mock.calls).toEqual([[types.MUTE_CONVERSATION]]);
     });
     it('sends correct actions if API is error', async () => {
-      axios.get.mockRejectedValue({ message: 'Incorrect header' });
-      await actions.getConversation({ commit });
+      axios.post.mockRejectedValue({ message: 'Incorrect header' });
+      await actions.muteConversation({ commit }, 1);
       expect(commit.mock.calls).toEqual([]);
     });
   });

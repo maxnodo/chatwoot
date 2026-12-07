@@ -26,8 +26,15 @@ class Conversations::WhatsappHistoryProjection
   end
 
   def self.for_preview(user)
-    settings = Rails.cache.fetch("#{CONFIG_NAME}:preview", expires_in: 30.seconds) { configuration }
-    new(user: user, configuration: settings)
+    new(user: user, configuration: preview_configuration)
+  end
+
+  def self.preview_configuration
+    Rails.cache.fetch("#{CONFIG_NAME}:preview", expires_in: 30.seconds) { configuration }
+  end
+
+  def self.clear_preview
+    Rails.cache.delete("#{CONFIG_NAME}:preview")
   end
 
   def initialize(user:, configuration: self.class.configuration)
@@ -48,8 +55,13 @@ class Conversations::WhatsappHistoryProjection
 
   def messages
     source = source_conversation
-    source.messages.where(account_id: source.account_id, inbox_id: source.inbox_id, private: false, message_type: [:incoming, :outgoing])
-          .where(Message.arel_table[:created_at].gt(@configuration.fetch('after')))
+    scope = source.messages.where(account_id: source.account_id, inbox_id: source.inbox_id, private: false, message_type: [:incoming, :outgoing])
+                  .where(Message.arel_table[:created_at].gt(@configuration.fetch('after')))
+    verify_provider_time = @configuration['reopened_from_provider'] == true ||
+                           Conversations::WhatsappHistoryLifecycle.source_contact_inbox_id(@configuration)
+    return scope unless verify_provider_time
+
+    messages_since_provider_cutoff(scope)
   end
 
   def source_conversation
@@ -68,6 +80,32 @@ class Conversations::WhatsappHistoryProjection
   end
 
   private
+
+  def messages_since_provider_cutoff(scope)
+    table = Message.arel_table
+    key = Arel::Nodes.build_quoted(Conversations::WhatsappHistoryLifecycle::PROVIDER_TIME_KEY)
+    provider_time = Arel::Nodes::InfixOperation.new('->>', table[:additional_attributes], key)
+    unmarked = provider_time.eq(nil)
+    native_reply = unmarked.and(native_reply_condition(table))
+    visible = provider_time.gt(@configuration.fetch('after').utc.iso8601(6)).or(native_reply)
+    legacy = current_legacy_message_ids
+    visible = visible.or(unmarked.and(table[:id].in(legacy))) if legacy.present?
+    scope.where(visible)
+  end
+
+  def native_reply_condition(table)
+    external_echo = Arel::Nodes::InfixOperation.new('->>', table[:content_attributes], Arel::Nodes.build_quoted('external_echo'))
+    table[:message_type].eq(Message.message_types[:outgoing]).and(external_echo.eq(nil))
+  end
+
+  def current_legacy_message_ids
+    return if @configuration['reopened_from_provider'] == true
+
+    ids = @configuration.dig(Conversations::WhatsappHistoryLifecycle::OPTION_KEY, 'legacy_message_ids')
+    return unless ids.is_a?(Array) && ids.size <= 25
+
+    ids.select { |id| id.is_a?(Integer) && id.positive? }
+  end
 
   def mapped_conversation(key)
     identity = @configuration&.fetch(key)

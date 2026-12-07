@@ -13,7 +13,8 @@ class Webhooks::WhatsappController < ActionController::API
 
     return head :ok if tracking_events_only?
 
-    Webhooks::WhatsappEventsJob.perform_later(params.to_unsafe_hash.except(:webhook_token))
+    payload = params.to_unsafe_hash.except(:webhook_token).merge(meta_signature_verified: @meta_signature_verified == true)
+    Webhooks::WhatsappEventsJob.perform_later(payload)
     head :ok
   end
 
@@ -50,8 +51,11 @@ class Webhooks::WhatsappController < ActionController::API
   end
 
   def verify_meta_signature!
-    return super unless app_secret_pending?
-    return if valid_meta_signature?
+    return unless meta_signature_verification_required?
+
+    @meta_signature_verified = valid_meta_signature?
+    return if @meta_signature_verified
+    return head :unauthorized unless app_secret_pending?
 
     Rails.logger.warn("[WHATSAPP_APP_SECRET_PENDING] unverified webhook accepted account_id=#{whatsapp_channel.account_id} " \
                       "channel_id=#{whatsapp_channel.id}")

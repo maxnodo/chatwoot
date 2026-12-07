@@ -43,6 +43,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       'message.created': this.onMessageCreated,
       'message.updated': this.onMessageUpdated,
       'conversation.created': this.onConversationCreated,
+      'conversation.whatsapp_history_activity': this.onWhatsappHistoryActivity,
       'conversation.bot_handoff': this.onConversationBotHandoff,
       'conversation.status_changed': this.onStatusChange,
       'user:logout': this.onLogout,
@@ -132,6 +133,11 @@ class ActionCableConnector extends BaseActionCableConnector {
 
   onConversationCreated = data => {
     this.app.$store.dispatch('addConversation', data);
+    this.fetchConversationStats();
+  };
+
+  onWhatsappHistoryActivity = ({ id }) => {
+    this.app.$store.dispatch('getConversation', id);
     this.fetchConversationStats();
   };
 

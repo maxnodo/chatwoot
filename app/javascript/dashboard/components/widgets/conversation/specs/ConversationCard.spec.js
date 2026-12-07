@@ -32,6 +32,13 @@ const mountComponent = (chat, currentContact = {}, props = {}) =>
   });
 
 describe('ConversationCard', () => {
+  it('identifies an available WhatsApp history when no local preview exists', () => {
+    const wrapper = mountComponent({ whatsapp_history_available: true });
+
+    expect(wrapper.text()).toContain('SIDEBAR.WHATSAPP');
+    expect(wrapper.text()).not.toContain('CHAT_LIST.NO_MESSAGES');
+  });
+
   it('does not reserve the labels row when only a persisted SLA policy id is present', () => {
     const wrapper = mountComponent({ sla_policy_id: 1, applied_sla: null });
 

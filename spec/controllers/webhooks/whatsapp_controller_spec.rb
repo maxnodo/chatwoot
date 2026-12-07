@@ -289,14 +289,15 @@ RSpec.describe 'Webhooks::WhatsappController', type: :request do
           post_whatsapp_webhook("/webhooks/whatsapp/#{channel.phone_number}", channel_body)
 
           expect(response).to have_http_status(:success)
-          expect(Webhooks::WhatsappEventsJob).to have_received(:perform_later)
+          expect(Webhooks::WhatsappEventsJob).to have_received(:perform_later).with(hash_including('meta_signature_verified' => true))
         end
 
-        it 'keeps accepting unverified payloads' do
-          post_unsigned_whatsapp_webhook("/webhooks/whatsapp/#{channel.phone_number}", channel_body)
+        it 'keeps accepting legacy payloads without granting them verified status' do
+          payload = JSON.parse(channel_body).merge('meta_signature_verified' => true).to_json
+          post_unsigned_whatsapp_webhook("/webhooks/whatsapp/#{channel.phone_number}", payload)
 
           expect(response).to have_http_status(:success)
-          expect(Webhooks::WhatsappEventsJob).to have_received(:perform_later)
+          expect(Webhooks::WhatsappEventsJob).to have_received(:perform_later).with(hash_including('meta_signature_verified' => false))
         end
       end
     end

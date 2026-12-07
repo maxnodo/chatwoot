@@ -223,6 +223,7 @@ const selectedModel = computed({
       <CardContent
         :class="orderClass('content')"
         :last-message="lastMessageInChat"
+        :whatsapp-history-available="chat.whatsapp_history_available"
         :voice-call-status="voiceCallData.status"
         :voice-call-direction="voiceCallData.direction"
         :unread-count="unreadCount"

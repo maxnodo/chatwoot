@@ -49,6 +49,18 @@ describe('ActionCableConnector - Copilot Tests', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
   });
+  it('refreshes a reopened WhatsApp conversation only in its own account', () => {
+    const event = 'conversation.whatsapp_history_activity';
+    const data = { account_id: 1, id: 32 };
+
+    actionCable.onReceived({ event, data });
+    expect(mockDispatch).toHaveBeenCalledWith('getConversation', 32);
+    mockDispatch.mockClear();
+
+    actionCable.onReceived({ event, data: { ...data, account_id: 9 } });
+    expect(mockDispatch).not.toHaveBeenCalled();
+  });
+
   describe('copilot event handlers', () => {
     it('should register the copilot.message.created event handler', () => {
       expect(Object.keys(actionCable.events)).toContain(

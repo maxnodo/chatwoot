@@ -2,7 +2,7 @@ name: Verify Nodo conversation loading
 
 on:
   push:
-    branches: [codex/coc-list-history-latency, codex/coc-contacto-respuesta]
+    branches: [codex/coc-list-history-latency, codex/coc-contacto-respuesta, codex/coc-reabrir-entrada-20261207]
 
 permissions:
   contents: read
@@ -39,7 +39,11 @@ jobs:
             spec/controllers/api/v1/accounts/conversations_controller_spec.rb \
             spec/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
             spec/controllers/api/v1/accounts/conversations/whatsapp_histories_controller_spec.rb \
+            spec/controllers/webhooks/whatsapp_controller_spec.rb \
+            spec/services/conversations/whatsapp_history_lifecycle_spec.rb \
+            spec/services/whatsapp/incoming_message_whatsapp_cloud_service_spec.rb \
             spec/jobs/send_reply_job_spec.rb \
+            spec/jobs/webhooks/whatsapp_events_job_spec.rb \
             spec/controllers/public/api/v1/inbox/messages_controller_spec.rb \
             spec/enterprise/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
             spec/enterprise/controllers/api/v1/accounts/conversations/campaign_history_controller_spec.rb
@@ -53,6 +57,8 @@ jobs:
           pnpm test \
             app/javascript/dashboard/components/specs/ChatList.spec.js \
             app/javascript/dashboard/components/widgets/conversation/specs/MessagesView.spec.js \
+            app/javascript/dashboard/components/widgets/conversation/specs/ConversationCard.spec.js \
             app/javascript/dashboard/components/widgets/conversation/specs/WhatsappHistory.spec.js \
             app/javascript/dashboard/composables/spec/useCampaignHistory.spec.js \
+            app/javascript/dashboard/helper/specs/actionCable.spec.js \
             app/javascript/dashboard/store/modules/specs/conversations/actions.spec.js

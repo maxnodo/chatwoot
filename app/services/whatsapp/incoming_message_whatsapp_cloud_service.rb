@@ -2,10 +2,35 @@
 # https://developers.facebook.com/docs/whatsapp/api/media/
 
 class Whatsapp::IncomingMessageWhatsappCloudService < Whatsapp::IncomingMessageBaseService
+  HistoryLifecycle = Conversations::WhatsappHistoryLifecycle
+
   private
 
   def processed_params
     @processed_params ||= params[:entry].try(:first).try(:[], 'changes').try(:first).try(:[], 'value')
+  end
+
+  def create_message(message, source_id: nil, content_attributes_source: message)
+    super
+    return @message unless history_source?
+
+    provider_timestamp = HistoryLifecycle.provider_timestamp(content_attributes_source[:timestamp]) if params[:meta_signature_verified] == true
+    @message.additional_attributes[HistoryLifecycle::PROVIDER_TIME_KEY] = provider_timestamp&.iso8601(6).to_s
+    @message
+  end
+
+  def create_messages
+    result = super
+    if @message&.persisted? && @message.incoming? && @message.additional_attributes[HistoryLifecycle::PROVIDER_TIME_KEY].present?
+      Conversations::WhatsappHistoryReopenJob.perform_later(@message.id)
+    end
+    result
+  end
+
+  def history_source?
+    return @history_source if defined?(@history_source)
+
+    @history_source = HistoryLifecycle.source_matches?(Conversations::WhatsappHistoryProjection.preview_configuration, @conversation)
   end
 
   def download_attachment_file(attachment_payload)
