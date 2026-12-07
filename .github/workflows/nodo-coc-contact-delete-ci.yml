@@ -1,0 +1,29 @@
+name: Check COC contact deletion on PostgreSQL 17
+on:
+  push:
+    branches: [codex/coc-boletin-ci-20261207]
+permissions:
+  contents: read
+jobs:
+  contact-deletion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: postgres
+      CANDIDATE_SHA: 1c4b9365f589499d00874754ba84c9cbfa97d2d3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify the exact migration against the owning schema
+        run: bash .github/coc-contact-delete-ci/verify.sh
