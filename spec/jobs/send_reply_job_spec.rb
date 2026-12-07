@@ -117,6 +117,28 @@ RSpec.describe SendReplyJob do
       expect_mapped_service_to_perform(message, 'Messages::SendEmailNotificationService')
     end
 
+    it 'dispatches native messages with legacy JSON attributes' do
+      api_channel = create(:channel_api)
+      conversation = create(:conversation, inbox: api_channel.inbox)
+      [nil, [], 'legacy attributes'].each do |attributes|
+        legacy = create(:message, conversation: conversation)
+        # Existing rows may predate the JSON schema validation.
+        legacy.update_columns(additional_attributes: attributes) # rubocop:disable Rails/SkipsModelValidations
+        expect_mapped_service_to_perform(legacy, 'Messages::SendEmailNotificationService')
+      end
+    end
+
+    it 'stops a malformed projection marker before any channel dispatch' do
+      key = Conversations::WhatsappHistoryReply::ATTRIBUTE
+      message.update!(additional_attributes: { key => 'invalid projection metadata' })
+
+      expect(Messages::SendEmailNotificationService).not_to receive(:new)
+      expect(Whatsapp::SendOnWhatsappService).not_to receive(:new)
+      described_class.perform_now(message.id)
+
+      expect(message.reload).to be_failed
+    end
+
     it 'calls ::Tiktok::SendOnTiktokService when its tiktok message' do
       tiktok_channel = create(:channel_tiktok)
       message = create(:message, conversation: create(:conversation, inbox: tiktok_channel.inbox))

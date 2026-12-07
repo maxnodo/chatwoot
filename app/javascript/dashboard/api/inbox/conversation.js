@@ -53,6 +53,10 @@ class ConversationApi extends ApiClient {
     });
   }
 
+  sendWhatsappHistoryReply(conversationId, intent) {
+    return axios.post(`${this.url}/${conversationId}/whatsapp_history`, intent);
+  }
+
   whatsappHistoryAttachmentUrl(conversationId, attachmentId) {
     return `${this.url}/${conversationId}/whatsapp_history/attachments/${attachmentId}`;
   }

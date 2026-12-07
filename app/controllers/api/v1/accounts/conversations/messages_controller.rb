@@ -29,6 +29,7 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
 
   def retry
     return if message.blank?
+    return head :conflict if Conversations::WhatsappHistoryReply.projected?(message)
 
     ::SendReplyJob.perform_later(message.id) if claim_message_retry
   rescue StandardError => e

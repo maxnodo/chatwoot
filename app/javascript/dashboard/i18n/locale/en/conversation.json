@@ -2,7 +2,15 @@
   "CONVERSATION": {
     "WHATSAPP_HISTORY": {
       "READ_ONLY": "Read-only WhatsApp messages",
-      "ERROR": "Could not load WhatsApp messages"
+      "ERROR": "Could not load WhatsApp messages",
+      "REPLY_UNAVAILABLE": "WhatsApp replies are currently unavailable for this conversation.",
+      "REPLY_ERROR": "Could not confirm the reply request.",
+      "REPLY_STATE": {
+        "queued": "Reply queued",
+        "accepted": "WhatsApp accepted the reply",
+        "failed": "WhatsApp could not send the reply",
+        "unconfirmed": "WhatsApp has not confirmed the reply"
+      }
     },
     "REFERRAL": {
       "AD_LABEL": "Ad",

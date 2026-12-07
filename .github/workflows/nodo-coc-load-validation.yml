@@ -2,7 +2,7 @@ name: Verify Nodo conversation loading
 
 on:
   push:
-    branches: [codex/coc-list-history-latency]
+    branches: [codex/coc-list-history-latency, codex/coc-contacto-respuesta]
 
 permissions:
   contents: read
@@ -39,6 +39,7 @@ jobs:
             spec/controllers/api/v1/accounts/conversations_controller_spec.rb \
             spec/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
             spec/controllers/api/v1/accounts/conversations/whatsapp_histories_controller_spec.rb \
+            spec/jobs/send_reply_job_spec.rb \
             spec/controllers/public/api/v1/inbox/messages_controller_spec.rb \
             spec/enterprise/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
             spec/enterprise/controllers/api/v1/accounts/conversations/campaign_history_controller_spec.rb

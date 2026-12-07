@@ -16,7 +16,23 @@ class Api::V1::Accounts::Conversations::WhatsappHistoriesController < Api::V1::A
     rows.reverse! unless @after_id
     attachments = @projection.attachments.where(message_id: rows.map(&:id)).group_by(&:message_id)
 
-    render json: { payload: rows.map { |message| message_payload(message, attachments.fetch(message.id, [])) }, meta: { has_more: has_more } }
+    meta = history_metadata(has_more)
+    render json: { payload: rows.map { |message| message_payload(message, attachments.fetch(message.id, [])) }, meta: meta }
+  end
+
+  def create
+    return head :forbidden if authenticate_by_access_token?
+
+    message = reply.submit!(params[:request_id], params[:content])
+    render json: { id: message.id, state: Conversations::WhatsappHistoryReply.state(message) }, status: :accepted
+  rescue Pundit::NotAuthorizedError
+    head :forbidden
+  rescue Conversations::WhatsappHistoryReply::InvalidIntent
+    render json: { code: 'invalid_reply' }, status: :unprocessable_entity
+  rescue Conversations::WhatsappHistoryReply::OutsideWindow
+    render json: { code: 'reply_unavailable' }, status: :unprocessable_entity
+  rescue Conversations::WhatsappHistoryReply::IntentConflict
+    render json: { code: 'reply_conflict' }, status: :conflict
   end
 
   def attachment
@@ -60,6 +76,27 @@ class Api::V1::Accounts::Conversations::WhatsappHistoriesController < Api::V1::A
     raise ActiveRecord::RecordNotFound unless @projection.available_for?(@conversation)
   end
 
+  def reply
+    @reply ||= Conversations::WhatsappHistoryReply.new(user: Current.user, destination: @conversation, projection: @projection)
+  end
+
+  def history_metadata(has_more)
+    meta = { has_more: has_more }
+    meta[:reply] = { can_send: reply.can_send? } if !authenticate_by_access_token? && reply.authorized?
+    meta[:reply_states] = reply_states if params[:reply_ids].present?
+    meta
+  end
+
+  def reply_states
+    ids = params[:reply_ids]
+    return [] unless ids.is_a?(Array) && ids.size <= PAGE_SIZE && ids.all? { |id| valid_cursor?(id) }
+
+    messages = @projection.messages.where(message_type: :outgoing, id: ids).select(:id, :source_id, :status, :additional_attributes)
+    messages.filter_map do |message|
+      { id: message.id, state: Conversations::WhatsappHistoryReply.state(message) } if Conversations::WhatsappHistoryReply.projected?(message)
+    end
+  end
+
   def validate_cursor
     cursor_keys = params.keys.intersection(%w[before after])
     return if cursor_keys.empty?
@@ -89,7 +126,7 @@ class Api::V1::Accounts::Conversations::WhatsappHistoriesController < Api::V1::A
   end
 
   def message_payload(message, attachments)
-    {
+    payload = {
       id: message.id,
       content: message.content,
       created_at: message.created_at.iso8601(6),
@@ -99,6 +136,8 @@ class Api::V1::Accounts::Conversations::WhatsappHistoriesController < Api::V1::A
         { id: attachment.id, file_type: attachment.file_type, filename: attachment.file.filename.to_s }
       end
     }
+    payload[:reply_state] = Conversations::WhatsappHistoryReply.state(message) if Conversations::WhatsappHistoryReply.projected?(message)
+    payload
   end
 
   def sender_type(message)

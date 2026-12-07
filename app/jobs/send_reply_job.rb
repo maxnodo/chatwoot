@@ -17,6 +17,8 @@ class SendReplyJob < ApplicationJob
 
   def perform(message_id)
     message = Message.find(message_id)
+    return Whatsapp::ProjectedReplyDelivery.new(message).perform if Conversations::WhatsappHistoryReply.projected?(message)
+
     channel_name = message.conversation.inbox.channel.class.to_s
 
     Captain::Conversation::AgentMessageTranslationService.new(message: message).perform if message.content_attributes['translation_pending']

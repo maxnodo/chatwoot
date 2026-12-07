@@ -47,20 +47,33 @@ class Conversations::WhatsappHistoryProjection
   end
 
   def messages
-    source = @configuration.fetch('source')
-    conversation = Conversation.find_by!(
-      id: source.fetch('conversation_id'), account_id: source.fetch('account_id'),
-      inbox_id: source.fetch('inbox_id'), contact_id: source.fetch('contact_id')
-    )
-    raise ActiveRecord::RecordNotFound unless conversation.inbox.whatsapp? && conversation.inbox.channel.provider == 'whatsapp_cloud'
+    source = source_conversation
+    source.messages.where(account_id: source.account_id, inbox_id: source.inbox_id, private: false, message_type: [:incoming, :outgoing])
+          .where(Message.arel_table[:created_at].gt(@configuration.fetch('after')))
+  end
 
-    conversation.messages.where(account_id: conversation.account_id, inbox_id: conversation.inbox_id, private: false,
-                                message_type: [:incoming, :outgoing])
-                .where(Message.arel_table[:created_at].gt(@configuration.fetch('after')))
+  def source_conversation
+    @source_conversation ||= mapped_conversation('source').tap do |source|
+      raise ActiveRecord::RecordNotFound unless source.inbox&.whatsapp? && source.inbox.channel&.provider == 'whatsapp_cloud'
+    end
+  end
+
+  def destination_conversation
+    mapped_conversation('destination')
   end
 
   def attachments
     Attachment.where(account_id: @configuration.fetch('source').fetch('account_id'), file_type: ATTACHMENT_TYPES)
               .joins(:file_attachment).includes(file_attachment: :blob)
+  end
+
+  private
+
+  def mapped_conversation(key)
+    identity = @configuration&.fetch(key)
+    raise ActiveRecord::RecordNotFound unless identity
+
+    Conversation.find_by!(id: identity.fetch('conversation_id'), account_id: identity.fetch('account_id'),
+                          inbox_id: identity.fetch('inbox_id'), contact_id: identity.fetch('contact_id'))
   end
 end

@@ -7,12 +7,14 @@ import {
 } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
 import ConversationApi from 'dashboard/api/inbox/conversation';
+import Button from 'dashboard/components-next/button/Button.vue';
 import { useAbortableRequest } from 'dashboard/composables/useAbortableRequest';
 
 const props = defineProps({
   conversationId: { type: [Number, String], required: true },
 });
 
+const MAX_REPLY_STATES = 25;
 const { locale, t } = useI18n();
 const { run, isPending } = useAbortableRequest();
 const visibility = useDocumentVisibility();
@@ -21,6 +23,26 @@ const messages = ref([]);
 const hasOlder = ref(false);
 const loaded = ref(false);
 const failedMode = ref(null);
+const reply = ref(null);
+const draft = ref('');
+const pendingIntent = ref(null);
+const sending = ref(false);
+const receipt = ref(null);
+const replyError = ref(false);
+const canSubmit = computed(
+  () => (reply.value?.can_send || pendingIntent.value) && draft.value.trim()
+);
+const sendLabel = computed(() =>
+  pendingIntent.value && !sending.value
+    ? t('MONITORS.RETRY')
+    : t('CONVERSATION.REPLYBOX.SEND')
+);
+const replyLabels = computed(() => ({
+  queued: t('CONVERSATION.WHATSAPP_HISTORY.REPLY_STATE.queued'),
+  accepted: t('CONVERSATION.WHATSAPP_HISTORY.REPLY_STATE.accepted'),
+  failed: t('CONVERSATION.WHATSAPP_HISTORY.REPLY_STATE.failed'),
+  unconfirmed: t('CONVERSATION.WHATSAPP_HISTORY.REPLY_STATE.unconfirmed'),
+}));
 const dateFormat = computed(
   () =>
     new Intl.DateTimeFormat(locale.value, {
@@ -43,6 +65,13 @@ const load = async mode => {
   const params = {};
   if (before) params.before = before;
   if (after) params.after = after;
+  const pendingIds = messages.value
+    .filter(message => message.reply_state === 'queued')
+    .map(message => message.id);
+  if (receipt.value?.state === 'queued') pendingIds.push(receipt.value.id);
+  if (pendingIds.length) {
+    params.reply_ids = [...new Set(pendingIds)].slice(-MAX_REPLY_STATES);
+  }
   failedMode.value = null;
 
   try {
@@ -62,8 +91,14 @@ const load = async mode => {
         messages.value.map(message => [message.id, message])
       );
       data.payload.forEach(message => merged.set(message.id, message));
+      data.meta.reply_states?.forEach(({ id, state }) => {
+        const row = merged.get(id);
+        if (row) merged.set(id, { ...row, reply_state: state });
+        if (receipt.value?.id === id) receipt.value = { id, state };
+      });
       messages.value = [...merged.values()].sort((a, b) => a.id - b.id);
       if (!after) hasOlder.value = data.meta.has_more;
+      reply.value = data.meta.reply ?? null;
       loaded.value = true;
 
       await nextTick();
@@ -78,12 +113,44 @@ const load = async mode => {
     if ([401, 403, 404].includes(error.response?.status)) {
       messages.value = [];
       hasOlder.value = false;
+      reply.value = null;
     }
     failedMode.value = mode;
   }
 };
 
 const refresh = () => load(messages.value.length ? 'newer' : 'latest');
+const sendReply = async () => {
+  if (!canSubmit.value || sending.value) return;
+
+  sending.value = true;
+  replyError.value = false;
+
+  try {
+    pendingIntent.value ||= {
+      request_id: window.crypto.randomUUID(),
+      content: draft.value.trim(),
+    };
+    const { data } = await ConversationApi.sendWhatsappHistoryReply(
+      props.conversationId,
+      pendingIntent.value
+    );
+    receipt.value = data;
+    pendingIntent.value = null;
+    draft.value = '';
+    refresh();
+  } catch (error) {
+    replyError.value = true;
+    const status = error.response?.status;
+    if ([401, 403, 404, 409, 422].includes(status)) {
+      pendingIntent.value = null;
+      refresh();
+    }
+  } finally {
+    sending.value = false;
+  }
+};
+
 const { pause, resume } = useIntervalFn(refresh, 5000, { immediate: false });
 
 watch(
@@ -105,10 +172,10 @@ useEventListener(window, 'focus', refresh);
   <section
     ref="panel"
     data-testid="whatsapp-history-panel"
-    :aria-label="t('CONVERSATION.WHATSAPP_HISTORY.READ_ONLY')"
+    :aria-label="t('SIDEBAR.WHATSAPP')"
     class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
   >
-    <p class="text-center text-xs text-n-slate-11">
+    <p v-if="loaded && !reply" class="text-center text-xs text-n-slate-11">
       {{ t('CONVERSATION.WHATSAPP_HISTORY.READ_ONLY') }}
     </p>
     <button
@@ -170,6 +237,12 @@ useEventListener(window, 'focus', refresh);
         <p v-if="message.content" class="whitespace-pre-wrap break-words">
           {{ message.content }}
         </p>
+        <p
+          v-if="message.reply_state && message.reply_state !== 'accepted'"
+          class="mt-1 text-xs text-n-slate-11"
+        >
+          {{ replyLabels[message.reply_state] }}
+        </p>
         <ul
           v-if="message.attachments.length"
           class="mt-1 flex list-none flex-col gap-1"
@@ -206,4 +279,39 @@ useEventListener(window, 'focus', refresh);
       </li>
     </ol>
   </section>
+  <form
+    v-if="reply"
+    class="flex shrink-0 flex-col gap-2 border-t border-n-weak p-3"
+    data-testid="whatsapp-history-reply"
+    @submit.prevent="sendReply"
+  >
+    <p v-if="!reply.can_send" class="text-sm text-n-slate-11">
+      {{ t('CONVERSATION.WHATSAPP_HISTORY.REPLY_UNAVAILABLE') }}
+    </p>
+    <div v-if="reply.can_send || pendingIntent" class="flex items-end gap-2">
+      <textarea
+        v-model="draft"
+        rows="2"
+        maxlength="4096"
+        class="min-w-0 flex-1 resize-none rounded-md border border-n-weak bg-n-surface-1 p-2 text-sm text-n-slate-12"
+        :aria-label="t('CONVERSATION.REPLYBOX.REPLY')"
+        :placeholder="t('CONVERSATION.REPLYBOX.REPLY')"
+        :readonly="sending || !!pendingIntent"
+      />
+      <Button
+        type="submit"
+        data-testid="whatsapp-history-send"
+        sm
+        :disabled="!canSubmit || sending"
+        :is-loading="sending"
+        :label="sendLabel"
+      />
+    </div>
+    <p v-if="replyError" role="alert" class="text-sm text-n-ruby-11">
+      {{ t('CONVERSATION.WHATSAPP_HISTORY.REPLY_ERROR') }}
+    </p>
+    <p v-else-if="receipt" role="status" class="text-sm text-n-slate-11">
+      {{ replyLabels[receipt.state] }}
+    </p>
+  </form>
 </template>
