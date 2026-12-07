@@ -36,9 +36,14 @@ class Conversations::ListPayloadPreloader
 
   def load_messages(references)
     ids = references.flat_map { |_, latest_id, non_activity_id| [latest_id, non_activity_id] }.compact.uniq
-    records = @messages.where(id: ids).with_rendering_associations.index_by(&:id)
-    records.each_value { |message| message.association(:conversation).target = @conversations.fetch(message.conversation_id) }
-    records
+    messages = Message.where(account_id: @account.id, id: ids).reorder(nil).with_rendering_associations
+    messages.each_with_object({}) do |message, records|
+      conversation = @conversations[message.conversation_id]
+      next unless conversation
+
+      message.association(:conversation).target = conversation
+      records[message.id] = message
+    end
   end
 
   def preload_unread_counts

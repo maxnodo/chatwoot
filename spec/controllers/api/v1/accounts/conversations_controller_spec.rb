@@ -41,12 +41,43 @@ RSpec.describe 'Conversations API', type: :request do
         create(:message, conversation: conversation, account: account, message_type: :incoming, created_at: 5.minutes.ago)
         activity = create(:message, conversation: conversation, account: account, message_type: :activity)
 
-        get "/api/v1/accounts/#{account.id}/conversations", headers: agent.create_new_auth_token, as: :json
+        preview_queries = []
+        track_preview_queries = lambda do |*args|
+          sql = args.last[:sql].to_s
+          preview_queries << sql if sql.start_with?('SELECT "messages".* FROM "messages"') && sql.include?('"messages"."id" IN')
+        end
+        ActiveSupport::Notifications.subscribed(track_preview_queries, 'sql.active_record') do
+          get "/api/v1/accounts/#{account.id}/conversations", headers: agent.create_new_auth_token, as: :json
+        end
 
         expect(response).to have_http_status(:success)
         row = response.parsed_body.dig('data', 'payload').find { |item| item['id'] == conversation.display_id }
         expect(row.fetch('messages').pluck('id')).to eq([activity.id])
         expect(row.fetch('last_non_activity_message').fetch('id')).to eq(incoming.id)
+        expect(preview_queries).to contain_exactly(a_string_including('"messages"."account_id" =', '"messages"."id" IN'))
+        expect(preview_queries.first).not_to include('"messages"."conversation_id"', 'ORDER BY')
+      end
+
+      it 'omits previews for a message that moves outside the selected page' do
+        outside_conversation = create(:conversation, account: account, inbox: conversation.inbox, status: :resolved)
+        message = create(:message, conversation: conversation, account: account)
+        move_message_after_reference_query = lambda do |*args|
+          sql = args.last[:sql].to_s
+          next unless sql.start_with?('SELECT "conversations"."id", (SELECT "messages"."id"')
+
+          message.update!(conversation: outside_conversation)
+        end
+
+        ActiveSupport::Notifications.subscribed(move_message_after_reference_query, 'sql.active_record') do
+          get "/api/v1/accounts/#{account.id}/conversations", params: { status: 'open' }, headers: agent.create_new_auth_token, as: :json
+        end
+
+        expect(message.reload.conversation_id).to eq(outside_conversation.id)
+        expect(response).to have_http_status(:success)
+        rows = response.parsed_body.dig('data', 'payload')
+        expect(rows.pluck('id', 'status', 'unread_count')).to eq([[conversation.display_id, 'open', 0]])
+        expect(rows.first.fetch('messages')).to be_empty
+        expect(rows.first.fetch('last_non_activity_message')).to be_nil
       end
 
       it 'sorts by latest public message with empty conversations last' do
