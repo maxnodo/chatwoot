@@ -97,6 +97,10 @@
 - Keep Codex-specific local setup under `.codex/` and use `Procfile.worktree` for process orchestration.
 - The setup in `.codex/environments/environment.toml` should generate per-worktree database names, ports, and Redis DB indexes. Use a distinct Overmind socket/title for each worktree.
 
+## Conversation Loading Review
+
+Use the revision-multiagente-ci skill for changes to conversation lists and message history. Follow the [flow and QA commands](docs/nodo-conversation-load-qa.md), the conversation-loading job in the [validation workflow](.github/workflows/nodo-coc-load-validation.yml), and the integration policy below.
+
 ## Commits and Pull Requests
 
 - Prefer Conventional Commits: `type(scope): subject` (scope optional). Do not reference Claude in commit messages.
