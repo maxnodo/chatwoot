@@ -31,24 +31,45 @@ const getConversationById = _state => conversationId => {
   return _state.allConversations.find(c => c.id === conversationId);
 };
 
-const preserveConversationMessageState = (
-  conversation,
-  existingConversation
-) => ({
-  ...conversation,
-  allMessagesLoaded: existingConversation.allMessagesLoaded,
-  messages: existingConversation.messages,
-  dataFetched: existingConversation.dataFetched,
-});
+const canReuseStoredState = (conversation, previous) =>
+  conversation.account_id === previous.account_id ||
+  (!conversation.whatsapp_history_available &&
+    !previous.whatsapp_history_available);
 
-// Delayed list responses and websocket events can arrive after a newer reply.
-const advanceLastMessageAt = (conversation, timestamp) => {
+const preserveConversationMessageState = (conversation, previous) => {
+  if (!canReuseStoredState(conversation, previous)) return conversation;
+
+  return {
+    ...conversation,
+    allMessagesLoaded: previous.allMessagesLoaded,
+    messages: previous.messages,
+    dataFetched: previous.dataFetched,
+  };
+};
+
+const advanceClock = (conversation, field, timestamp) => {
   if (
     timestamp != null &&
-    (conversation.last_message_at == null ||
-      timestamp > conversation.last_message_at)
+    (conversation[field] == null || timestamp > conversation[field])
   ) {
-    conversation.last_message_at = timestamp;
+    conversation[field] = timestamp;
+  }
+};
+
+// Delayed list responses and websocket events can arrive after a newer reply.
+const advanceLastMessageAt = (conversation, timestamp) =>
+  advanceClock(conversation, 'last_message_at', timestamp);
+
+const preserveListActivity = (conversation, previous) => {
+  if (!previous || !canReuseStoredState(conversation, previous)) return;
+  const hasHistory = conversation.whatsapp_history_available;
+  const hadHistory = previous.whatsapp_history_available;
+  if (hadHistory && !hasHistory) return;
+
+  advanceLastMessageAt(conversation, previous.last_message_at);
+  if (hasHistory && hadHistory) {
+    advanceClock(conversation, 'last_activity_at', previous.last_activity_at);
+    advanceClock(conversation, 'timestamp', previous.timestamp);
   }
 };
 
@@ -60,10 +81,8 @@ export const mutations = {
       const indexInCurrentList = newAllConversations.findIndex(
         c => c.id === conversation.id
       );
-      advanceLastMessageAt(
-        conversation,
-        newAllConversations[indexInCurrentList]?.last_message_at
-      );
+      const previous = newAllConversations[indexInCurrentList];
+      preserveListActivity(conversation, previous);
       if (indexInCurrentList < 0) {
         newAllConversations.push(conversation);
       } else if (conversation.id !== _state.selectedChatId) {
@@ -75,9 +94,8 @@ export const mutations = {
       } else {
         // If the conversation is already in the list and selectedChatId is the same,
         // replace all data except the messages array, attachments, dataFetched, allMessagesLoaded
-        const existingConversation = newAllConversations[indexInCurrentList];
         newAllConversations[indexInCurrentList] =
-          preserveConversationMessageState(conversation, existingConversation);
+          preserveConversationMessageState(conversation, previous);
       }
     });
     _state.allConversations = newAllConversations;
@@ -86,12 +104,12 @@ export const mutations = {
     const selectedConversation = getConversationById(_state)(
       _state.selectedChatId
     );
-    const previousTimes = new Map(
-      _state.allConversations.map(chat => [chat.id, chat.last_message_at])
+    const previousRows = new Map(
+      _state.allConversations.map(chat => [chat.id, chat])
     );
     const replacementList = [...conversationList];
     replacementList.forEach(chat =>
-      advanceLastMessageAt(chat, previousTimes.get(chat.id))
+      preserveListActivity(chat, previousRows.get(chat.id))
     );
     if (selectedConversation) {
       const selectedConversationIndex = replacementList.findIndex(

@@ -13,6 +13,87 @@ vi.mock('shared/helpers/mitt', () => ({
 import { emitter } from 'shared/helpers/mitt';
 
 describe('#mutations', () => {
+  describe.each([types.SET_ALL_CONVERSATION, types.REPLACE_CONVERSATION_LIST])(
+    '%s',
+    mutation => {
+      const current = {
+        id: 12,
+        account_id: 3,
+        whatsapp_history_available: true,
+        last_activity_at: 30,
+        last_message_at: 30,
+        timestamp: 30,
+        status: 'open',
+      };
+      const lateRow = {
+        ...current,
+        last_activity_at: 10,
+        last_message_at: 10,
+        timestamp: 10,
+        status: 'resolved',
+        labels: ['manual'],
+        unread_count: 2,
+      };
+
+      it('keeps projected activity when an older list response follows the detail response', () => {
+        const state = { allConversations: [current] };
+
+        mutations[mutation](state, [{ ...lateRow }]);
+
+        expect(state.allConversations).toEqual([
+          {
+            ...lateRow,
+            last_activity_at: 30,
+            last_message_at: 30,
+            timestamp: 30,
+          },
+        ]);
+      });
+
+      it.each([
+        { account_id: 4, whatsapp_history_available: true },
+        { account_id: 3, whatsapp_history_available: false },
+      ])(
+        'takes the server clocks if the account or history availability changed: %j',
+        changes => {
+          const state = { allConversations: [current] };
+          const response = { ...lateRow, ...changes };
+
+          mutations[mutation](state, [{ ...response }]);
+
+          expect(state.allConversations).toEqual([response]);
+        }
+      );
+
+      it('does not reuse the selected history across accounts', () => {
+        const state = {
+          allConversations: [{ ...current, messages: [{ id: 15 }] }],
+          selectedChatId: current.id,
+        };
+        const nextAccount = {
+          ...lateRow,
+          account_id: 4,
+          messages: [{ id: 16 }],
+        };
+
+        mutations[mutation](state, [{ ...nextAccount }]);
+
+        expect(state.allConversations).toEqual([nextAccount]);
+      });
+    }
+  );
+
+  it('lets a replacement response remove a linked conversation from the list', () => {
+    const state = {
+      allConversations: [{ id: 12, whatsapp_history_available: true }],
+      selectedChatId: null,
+    };
+
+    mutations[types.REPLACE_CONVERSATION_LIST](state, [{ id: 13 }, { id: 11 }]);
+
+    expect(state.allConversations).toEqual([{ id: 13 }, { id: 11 }]);
+  });
+
   it('preserves the latest public time across message events, conversation updates and page refreshes', () => {
     const state = {
       allConversations: [{ id: 1, messages: [], updated_at: 10 }],

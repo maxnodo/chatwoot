@@ -61,4 +61,5 @@ jobs:
             app/javascript/dashboard/components/widgets/conversation/specs/WhatsappHistory.spec.js \
             app/javascript/dashboard/composables/spec/useCampaignHistory.spec.js \
             app/javascript/dashboard/helper/specs/actionCable.spec.js \
-            app/javascript/dashboard/store/modules/specs/conversations/actions.spec.js
+            app/javascript/dashboard/store/modules/specs/conversations/actions.spec.js \
+            app/javascript/dashboard/store/modules/specs/conversations/mutations.spec.js
