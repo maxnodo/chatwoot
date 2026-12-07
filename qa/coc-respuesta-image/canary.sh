@@ -4,7 +4,12 @@ set -euo pipefail
 qa=$(cd -- "$(dirname -- "$0")" && pwd)
 read -r image expected_sha < "$qa/candidate.txt"
 [[ $image =~ ^ghcr[.]io/maxnodo/chatwoot@sha256:[a-f0-9]{64}$ && $expected_sha =~ ^[a-f0-9]{40}$ ]]
-[[ $(git rev-parse HEAD^) == "$expected_sha" ]]
+git merge-base --is-ancestor "$expected_sha" HEAD
+if git diff --name-only "$expected_sha" HEAD | grep -Ev '^([.]github/workflows/nodo-coc-respuesta-image-canary[.]yml|qa/coc-respuesta-image/[^/]+)$'; then
+  printf 'Unexpected delta from the product commit
+' >&2
+  exit 1
+fi
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/nodo-r1-canary.XXXXXX")
 run_id=${scratch##*/}
@@ -120,16 +125,23 @@ for name in "$web" "$worker"; do
   [[ $(docker exec "$name" cat /app/.git_sha) == "$expected_sha" ]]
   [[ $(docker inspect -f '{{range $network, $details := .NetworkSettings.Networks}}{{$network}}{{end}}' "$name") == "$network" ]]
 done
+health_status=
 for ((attempt=1; attempt<=60; attempt++)); do
   if curl --fail --silent --max-time 2 http://127.0.0.1:5312/health >/dev/null &&
-     [[ $(docker exec "$redis" redis-cli --raw SCARD processes) == 1 ]]; then
+     [[ $(docker exec "$redis" redis-cli --raw SCARD processes) == 1 ]] &&
+     health_status=$(curl --fail --silent --max-time 4 http://127.0.0.1:5312/api) &&
+     node -e 'const x = JSON.parse(process.argv[1]); process.exit(x.version === "4.20.2" && x.data_services === "ok" && x.queue_services === "ok" ? 0 : 1)' "$health_status"; then
     break
   fi
   sleep 2
 done
-[[ $attempt -le 60 ]]
-health_status=$(curl --fail --silent --max-time 4 http://127.0.0.1:5312/api)
-node -e 'const x = JSON.parse(process.argv[1]); if (x.version !== "4.20.2" || x.data_services !== "ok" || x.queue_services !== "ok") throw new Error(JSON.stringify(x)); console.log("Health version/DB/queue verified")' "$health_status"
+if [[ $attempt -gt 60 ]]; then
+  printf 'Version, DB or queue not ready: %s
+' "$health_status" >&2
+  exit 1
+fi
+printf 'Health version/DB/queue verified on attempt %s
+' "$attempt"
 worker_id=$(docker exec "$redis" redis-cli --raw SMEMBERS processes)
 first_beat=$(docker exec "$redis" redis-cli --raw HGET "$worker_id" beat)
 
