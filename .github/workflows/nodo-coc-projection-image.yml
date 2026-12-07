@@ -1,0 +1,30 @@
+name: Verify COC WhatsApp history image
+
+on:
+  push:
+    branches: [codex/coc-historial-canario-20261207]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  production-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the selected image on an isolated network
+        working-directory: .github/scripts/coc-projection-qa
+        run: |
+          mapfile -t candidate < candidate.txt
+          test "${#candidate[@]}" -eq 2
+          bash canary-image.sh "${candidate[1]}" "${candidate[0]}" 4.20.2
