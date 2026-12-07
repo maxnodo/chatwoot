@@ -74,6 +74,28 @@ describe MessageFinder do
       end
     end
 
+    context 'with a before cursor and messages created out of chronological order' do
+      let!(:later_message) { create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 1.day.ago) }
+      let!(:earlier_message) { create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 2.days.ago) }
+      let!(:cursor_message) { create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 3.days.ago) }
+      let(:params) { { before: cursor_message.id } }
+
+      it 'reads a chronological page scoped to its conversation and account' do
+        message_queries = []
+        track_messages = lambda do |*args|
+          sql = args.last[:sql].to_s
+          message_queries << sql if sql.start_with?('SELECT "messages".* FROM "messages"')
+        end
+        result = ActiveSupport::Notifications.subscribed(track_messages, 'sql.active_record') do
+          message_finder.perform
+        end
+
+        expect(result).to start_with(earlier_message, later_message)
+        expect(result).not_to include(cursor_message)
+        expect(message_queries).to contain_exactly(a_string_including('"messages"."conversation_id" =', '"messages"."account_id" ='))
+      end
+    end
+
     context 'with a before attribute above the message id range' do
       let!(:max_id_message) do
         create(:message, id: described_class::MESSAGE_ID_MAX, account: account, inbox: inbox, conversation: conversation)
