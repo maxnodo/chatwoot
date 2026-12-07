@@ -26,15 +26,9 @@ class Conversations::WhatsappHistoryProjection
   end
 
   def self.for_preview(user)
-    new(user: user, configuration: preview_configuration)
-  end
-
-  def self.preview_configuration
-    Rails.cache.fetch("#{CONFIG_NAME}:preview", expires_in: 30.seconds) { configuration }
-  end
-
-  def self.clear_preview
-    Rails.cache.delete("#{CONFIG_NAME}:preview")
+    # The caller memoizes this for the whole list. A worker can rebind the
+    # destination at any time and its local Rails cache is independent.
+    new(user: user, configuration: user.is_a?(User) ? configuration : nil)
   end
 
   def initialize(user:, configuration: self.class.configuration)

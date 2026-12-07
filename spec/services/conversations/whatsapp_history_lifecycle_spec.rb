@@ -151,7 +151,6 @@ RSpec.describe Conversations::WhatsappHistoryLifecycle, type: :request do
 
   it 'leaves standard deletion and ingestion unchanged when the projection is not opted in' do
     installation_config.update!(value: config.except(described_class::OPTION_KEY))
-    described_class::Projection.clear_preview
     destination_contact.destroy!
     message = incoming_message(Time.current.to_i.to_s)
 
@@ -171,6 +170,38 @@ RSpec.describe Conversations::WhatsappHistoryLifecycle, type: :request do
     expect(installation_config.reload.value).to have_key(described_class::PENDING_KEY)
   end
 
+  it 'shows the new history flag in a web process that already rendered the old destination' do
+    web_cache = ActiveSupport::Cache::MemoryStore.new
+    worker_cache = ActiveSupport::Cache::MemoryStore.new
+    allow(Rails).to receive(:cache).and_return(web_cache)
+    base = "/api/v1/accounts/#{destination_account.id}/conversations"
+    get "#{base}/#{destination.display_id}", headers: writer.create_new_auth_token
+    expect(response.parsed_body['whatsapp_history_available']).to be true
+
+    travel_to(deletion_time, with_usec: true)
+    destination_contact.destroy!
+    destination.destroy!
+    travel 2.seconds
+    allow(Rails).to receive(:cache).and_return(worker_cache)
+    incoming = incoming_message(Time.current.to_i.to_s)
+    described_class.record_incoming(incoming.id)
+    replacement = reopened
+
+    allow(Rails).to receive(:cache).and_return(web_cache)
+    get "#{base}/#{replacement.display_id}", headers: writer.create_new_auth_token
+    expect(response.parsed_body).to include('id' => replacement.display_id, 'whatsapp_history_available' => true)
+  end
+
+  it 'records the first signed input immediately after enabling the projection lifecycle' do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    installation_config.update!(value: config.except(described_class::OPTION_KEY))
+    incoming_message(Time.current.to_i.to_s)
+    installation_config.update!(value: config)
+
+    incoming = incoming_message(Time.current.to_i.to_s)
+    expect(incoming.additional_attributes).to include(described_class::PROVIDER_TIME_KEY => Time.at(Time.current.to_i).utc.iso8601(6))
+  end
+
   it 'advances an existing resolved shell monotonically and excludes a delayed pre-cutoff Meta replay' do
     travel_to(deletion_time - 1.hour)
     archived = create(:message, conversation: source, account: source_account, inbox: source.inbox)
@@ -179,7 +210,6 @@ RSpec.describe Conversations::WhatsappHistoryLifecycle, type: :request do
     settings = installation_config.value
     settings.fetch(described_class::OPTION_KEY)['legacy_message_ids'] = [archived.id]
     installation_config.update!(value: settings)
-    described_class::Projection.clear_preview
     destination.update!(last_activity_at: archived.created_at, status: :resolved)
     travel_to(deletion_time)
     delayed = incoming_message((deletion_time - 2.days).to_i.to_s)

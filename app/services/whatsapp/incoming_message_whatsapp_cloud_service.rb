@@ -30,7 +30,7 @@ class Whatsapp::IncomingMessageWhatsappCloudService < Whatsapp::IncomingMessageB
   def history_source?
     return @history_source if defined?(@history_source)
 
-    @history_source = HistoryLifecycle.source_matches?(Conversations::WhatsappHistoryProjection.preview_configuration, @conversation)
+    @history_source = HistoryLifecycle.source_matches?(Conversations::WhatsappHistoryProjection.configuration, @conversation)
   end
 
   def download_attachment_file(attachment_payload)

@@ -33,8 +33,9 @@ class Conversations::WhatsappHistoryLifecycle
   end
 
   def self.for_deletion(contact)
-    preview = Projection.preview_configuration
-    return unless source_contact_inbox_id(preview) && preview.dig('destination', 'account_id') == contact.account_id
+    settings = Projection.configuration
+    return unless source_contact_inbox_id(settings)
+    return unless settings.fetch('destination').values_at('account_id', 'contact_id') == contact.values_at(:account_id, :id)
 
     locked_instance&.for_contact(contact)
   end
@@ -58,10 +59,7 @@ class Conversations::WhatsappHistoryLifecycle
     updated = Conversation.transaction do
       locked_instance&.record_activity(message, activity_at)
     end
-    return unless updated
-
-    destination, readers, binding_changed = updated
-    notify(destination, readers, binding_changed: binding_changed)
+    notify(*updated) if updated
   end
 
   def self.inbound_provider_time(attributes)
@@ -72,8 +70,7 @@ class Conversations::WhatsappHistoryLifecycle
     nil
   end
 
-  def self.notify(destination, readers, binding_changed:)
-    Projection.clear_preview if binding_changed
+  def self.notify(destination, readers)
     tokens = readers.map(&:pubsub_token)
     ActionCableBroadcastJob.perform_later(tokens, ACTIVITY_EVENT, { id: destination.display_id, account_id: destination.account_id })
   end
@@ -125,7 +122,7 @@ class Conversations::WhatsappHistoryLifecycle
     return unless destination
 
     save!(@settings.except(PENDING_KEY).merge('destination' => self.class.identity(destination), 'after' => cutoff, 'reopened_from_provider' => true))
-    [destination, readers, true]
+    [destination, readers]
   end
 
   def build_destination(builder)
