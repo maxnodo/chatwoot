@@ -78,8 +78,12 @@ RSpec.describe Conversations::WhatsappHistoryLifecycle, type: :request do
     replacement = reopened
     expect(replacement).to have_attributes(id: be > original_id, contact_id: be > contact_id,
                                            inbox_id: destination_inbox.id, status: 'open', last_activity_at: Time.at(Time.current.to_i).utc)
-    expect([replacement.messages.count, destination_account.contacts.where(phone_number: source.contact.phone_number).count]).to eq([0, 1])
-    expect(installation_config.reload.value['after']).to eq(deletion_time.iso8601(6))
+    replacement_state = {
+      local_messages: replacement.messages.count,
+      sender_contacts: destination_account.contacts.where(phone_number: source.contact.phone_number).count,
+      cutoff: installation_config.reload.value['after']
+    }
+    expect(replacement_state).to eq(local_messages: 0, sender_contacts: 1, cutoff: deletion_time.iso8601(6))
     expect { described_class.record_incoming(incoming.id) }.not_to change(Conversation, :count)
   end
 
