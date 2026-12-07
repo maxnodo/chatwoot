@@ -38,5 +38,20 @@ jobs:
             spec/finders/message_finder_spec.rb \
             spec/controllers/api/v1/accounts/conversations_controller_spec.rb \
             spec/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
+            spec/controllers/api/v1/accounts/conversations/whatsapp_histories_controller_spec.rb \
             spec/controllers/public/api/v1/inbox/messages_controller_spec.rb \
-            spec/enterprise/controllers/api/v1/accounts/conversations/messages_controller_spec.rb
+            spec/enterprise/controllers/api/v1/accounts/conversations/messages_controller_spec.rb \
+            spec/enterprise/controllers/api/v1/accounts/conversations/campaign_history_controller_spec.rb
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          pnpm test \
+            app/javascript/dashboard/components/specs/ChatList.spec.js \
+            app/javascript/dashboard/components/widgets/conversation/specs/MessagesView.spec.js \
+            app/javascript/dashboard/components/widgets/conversation/specs/WhatsappHistory.spec.js \
+            app/javascript/dashboard/composables/spec/useCampaignHistory.spec.js \
+            app/javascript/dashboard/store/modules/specs/conversations/actions.spec.js

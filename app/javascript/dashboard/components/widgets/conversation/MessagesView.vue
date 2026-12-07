@@ -256,11 +256,8 @@ export default {
       return (
         (this.currentChat && this.currentChat.dataFetched === undefined) ||
         (!this.listLoadingStatus && this.isLoadingPrevious) ||
-        !this.isCampaignHistoryReady
+        (!this.isCampaignHistoryReady && !this.getMessages.length)
       );
-    },
-    timelineMessages() {
-      return this.isCampaignHistoryReady ? this.getMessages : [];
     },
     // Check there is a instagram inbox exists with the same instagram_id
     hasDuplicateInstagramInbox() {
@@ -359,10 +356,6 @@ export default {
   },
 
   watch: {
-    isCampaignHistoryReady(ready) {
-      if (!ready) return;
-      this.onScrollToMessage({ messageId: this.$route.query.messageId });
-    },
     visibleCampaignHistory() {
       if (!this.conversationPanel) return;
       const conversationId = this.currentChat.id;
@@ -383,6 +376,8 @@ export default {
       if (newChat.id === oldChat.id) {
         return;
       }
+      this.isLoadingPrevious = false;
+      this.hasUserScrolled = false;
       this.resetReplyEditorHeight();
     },
     // The link is appended once the neighbours arrive, below an already scrolled list.
@@ -421,7 +416,9 @@ export default {
       emitter.off(CMD_AI_ASSIST, this.showReplyBox);
     },
     onScrollToMessage({ messageId = '' } = {}) {
+      const conversationId = this.currentChat.id;
       this.$nextTick(() => {
+        if (this.currentChat.id !== conversationId) return;
         const messageElement = document.getElementById('message' + messageId);
         if (messageElement) {
           this.isProgrammaticScroll = true;
@@ -472,30 +469,32 @@ export default {
 
     async fetchPreviousMessages(scrollTop = 0) {
       this.setScrollParams();
+      const conversationId = this.currentChat.id;
+      const before = this.currentChat.messages?.[0]?.id;
       const shouldLoadMoreMessages =
         this.currentChat.dataFetched === true &&
         !this.listLoadingStatus &&
         !this.isLoadingPrevious;
 
-      if (
-        scrollTop < 100 &&
-        !this.isLoadingPrevious &&
-        shouldLoadMoreMessages
-      ) {
-        this.isLoadingPrevious = true;
-        try {
-          await this.$store.dispatch('fetchPreviousMessages', {
-            conversationId: this.currentChat.id,
-            before: this.currentChat.messages[0].id,
-          });
-          const heightDifference =
-            this.conversationPanel.scrollHeight - this.heightBeforeLoad;
-          this.conversationPanel.scrollTop =
-            this.scrollTopBeforeLoad + heightDifference;
-          this.setScrollParams();
-        } catch (error) {
-          // Ignore Error
-        } finally {
+      if (scrollTop >= 100 || !before || !shouldLoadMoreMessages) return;
+
+      this.isLoadingPrevious = true;
+      try {
+        await this.$store.dispatch('fetchPreviousMessages', {
+          conversationId,
+          before,
+        });
+        if (this.currentChat.id !== conversationId) return;
+
+        const heightDifference =
+          this.conversationPanel.scrollHeight - this.heightBeforeLoad;
+        this.conversationPanel.scrollTop =
+          this.scrollTopBeforeLoad + heightDifference;
+        this.setScrollParams();
+      } catch (error) {
+        // Ignore Error
+      } finally {
+        if (this.currentChat.id === conversationId) {
           this.isLoadingPrevious = false;
         }
       }
@@ -574,7 +573,7 @@ export default {
       :first-unread-id="unReadMessages[0]?.id"
       :is-an-email-channel="isAnEmailChannel"
       :inbox-supports-reply-to="inboxSupportsReplyTo"
-      :messages="timelineMessages"
+      :messages="getMessages"
       :campaign-history="visibleCampaignHistory"
       @retry="handleMessageRetry"
     >

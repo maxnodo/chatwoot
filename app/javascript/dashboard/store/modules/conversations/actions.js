@@ -297,8 +297,13 @@ const actions = {
     });
   },
 
-  async setActiveChat({ commit, dispatch }, { data, after }) {
+  async setActiveChat(
+    { commit, dispatch },
+    { data, after, loadLocalHistory = false }
+  ) {
     commit(types.SET_CURRENT_CHAT_WINDOW, data);
+    if (data.whatsapp_history_available && !after && !loadLocalHistory) return;
+
     if (data.dataFetched === undefined) {
       // Reset only when refetching — a re-activated short conversation has no scroll to earn it back.
       commit(types.CLEAR_ALL_MESSAGES_LOADED, data.id);

@@ -1,5 +1,9 @@
 {
   "CONVERSATION": {
+    "WHATSAPP_HISTORY": {
+      "READ_ONLY": "Read-only WhatsApp messages",
+      "ERROR": "Could not load WhatsApp messages"
+    },
     "REFERRAL": {
       "AD_LABEL": "Ad",
       "POST_LABEL": "Post",

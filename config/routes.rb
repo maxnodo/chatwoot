@@ -216,6 +216,9 @@ Rails.application.routes.draw do
             end
             scope module: :conversations do
               resources :campaign_history, only: [:index] if ChatwootApp.enterprise?
+              resource :whatsapp_history, only: [:show] do
+                get 'attachments/:attachment_id', action: :attachment
+              end
               resources :messages, only: [:index, :create, :destroy, :update] do
                 post :auto_translate, on: :collection if ChatwootApp.enterprise?
                 member do

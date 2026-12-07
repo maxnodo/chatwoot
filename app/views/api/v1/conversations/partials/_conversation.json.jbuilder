@@ -32,6 +32,8 @@ json.meta do
 end
 
 json.id conversation.display_id
+@whatsapp_history_preview ||= Conversations::WhatsappHistoryProjection.for_preview(Current.user)
+json.whatsapp_history_available true if @whatsapp_history_preview.available_for?(conversation)
 # The dashboard seeds the message thread from this array and then paginates BACKWARD
 # by id. Preserve Nodo's controller-level batch, and use the upstream stable ordering
 # whenever the partial loads an individual conversation.

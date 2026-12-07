@@ -27,9 +27,18 @@ RSpec.describe 'Conversation campaign history API', type: :request do
     message = create(:message, account: account, inbox: inbox, conversation: conversation)
     headers
 
-    expect { get url, headers: headers }.to not_change(Message, :count).and not_change(Conversation, :count)
+    minimum_queries = []
+    track_minimum = lambda do |*args|
+      sql = args.last[:sql].to_s
+      minimum_queries << sql if sql.start_with?('SELECT MIN("messages"."id") FROM "messages"')
+    end
+
+    ActiveSupport::Notifications.subscribed(track_minimum, 'sql.active_record') do
+      expect { get url, headers: headers }.to not_change(Message, :count).and not_change(Conversation, :count)
+    end
 
     expect(response).to have_http_status(:ok)
+    expect(minimum_queries).to contain_exactly(a_string_including('"messages"."conversation_id" =', '"messages"."account_id" ='))
     expect(response.parsed_body).to eq(
       'payload' => [{ 'id' => recipient.id, 'campaign' => { 'id' => 1234, 'title' => campaign.title },
                       'message_content' => 'Your member offer', 'source_id' => 'wamid.history', 'status' => 'read',

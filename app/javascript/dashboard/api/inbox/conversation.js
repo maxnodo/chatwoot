@@ -46,6 +46,17 @@ class ConversationApi extends ApiClient {
     });
   }
 
+  getWhatsappHistory(conversationId, params = {}, { signal } = {}) {
+    return axios.get(`${this.url}/${conversationId}/whatsapp_history`, {
+      params,
+      signal,
+    });
+  }
+
+  whatsappHistoryAttachmentUrl(conversationId, attachmentId) {
+    return `${this.url}/${conversationId}/whatsapp_history/attachments/${attachmentId}`;
+  }
+
   search({ q }) {
     return axios.get(`${this.url}/search`, {
       params: {

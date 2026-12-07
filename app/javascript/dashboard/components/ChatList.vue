@@ -933,7 +933,12 @@ watch(activeFolder, (newVal, oldVal) => {
   if (newVal !== oldVal) {
     store.dispatch('customViews/setActiveConversationFolder', newVal || null);
   }
-  resetAndFetchData();
+  if (
+    newVal?.id !== oldVal?.id ||
+    JSON.stringify(newVal?.query) !== JSON.stringify(oldVal?.query)
+  ) {
+    resetAndFetchData();
+  }
 });
 
 watch(chatLists, () => {

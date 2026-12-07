@@ -19,12 +19,16 @@ class Api::V1::Accounts::Conversations::CampaignHistoryController < Api::V1::Acc
       payload: page.map { |recipient| recipient_payload(recipient) },
       meta: {
         next_before: has_more ? page.last.id : nil,
-        first_message_id: @conversation.messages.minimum(:id)
+        first_message_id: first_message_id
       }
     }
   end
 
   private
+
+  def first_message_id
+    @conversation.messages.where(account_id: @conversation.account_id).minimum(:id)
+  end
 
   def ensure_whatsapp_campaign_enabled!
     return if @conversation.inbox.whatsapp? && Current.account.feature_enabled?(:campaigns)

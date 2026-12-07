@@ -1014,6 +1014,27 @@ describe('#addMentions', () => {
   });
 
   describe('#setActiveChat', () => {
+    it('loads the local messages only when requested if the chat has a projection', async () => {
+      const localCommit = vi.fn();
+      const localDispatch = vi.fn().mockResolvedValue();
+      const data = {
+        id: 42,
+        messages: [{ id: 100 }],
+        whatsapp_history_available: true,
+      };
+      const context = { commit: localCommit, dispatch: localDispatch };
+
+      await actions.setActiveChat(context, { data });
+      expect(localDispatch).not.toHaveBeenCalled();
+
+      await actions.setActiveChat(context, { data, loadLocalHistory: true });
+      expect(localDispatch).toHaveBeenCalledWith('fetchPreviousMessages', {
+        after: undefined,
+        before: 100,
+        conversationId: 42,
+      });
+    });
+
     it('should commit SET_CHAT_DATA_FETCHED with conversation ID after fetch', async () => {
       const localCommit = vi.fn();
       const localDispatch = vi.fn().mockResolvedValue();
