@@ -64,4 +64,7 @@ settings = { 'source' => { 'account_id' => 611, 'inbox_id' => 670, 'conversation
              'user_ids' => [3201, 3202], 'after' => cutoff.iso8601(6) }
 InstallationConfig.create!(name: 'NODO_WHATSAPP_HISTORY_PROJECTION', locked: true, value: settings)
 abort 'Expected temporal and membership fixture' unless source.reload.can_reply? && source_account.users.pluck(:id) == [3201]
+abort 'Expected isolated Redis' unless ENV['REDIS_URL'] == 'redis://redis:6379'
+Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING)
+abort 'Synthetic installation is still in onboarding' if Redis::Alfred.get(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING)
 puts 'Synthetic archive, three roles and audio ready'

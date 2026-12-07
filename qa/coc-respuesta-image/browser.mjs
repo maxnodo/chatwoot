@@ -22,7 +22,12 @@ async function login(role) {
     if (path.startsWith('/vite/assets/') && response.ok()) assets.set(path, response.headers()['content-type']);
     if ([archive, normalMessages].includes(path) && response.request().method() === 'POST') posts.push({ role, path });
   });
-  await page.goto(`${origin}/app/login`, { waitUntil: 'domcontentloaded' });
+  await page.bringToFront();
+  const loginPage = await page.goto(`${origin}/app/login`, { waitUntil: 'domcontentloaded' });
+  assert.equal(loginPage.status(), 200);
+  assert.equal(new URL(page.url()).pathname, '/app/login', 'Expected the standard login after synthetic installation');
+  const loginAssets = await page.locator('script[src]').evaluateAll(scripts => scripts.map(script => new URL(script.src).pathname));
+  assert.ok(loginAssets.some(path => path.startsWith('/vite/assets/')), 'Login uses compiled assets');
   await page.getByTestId('email_input').fill(`canary-${role}@example.test`);
   await page.getByTestId('password_input').fill('LocalFixtureReply58!');
   await page.getByTestId('submit_button').click();
@@ -47,9 +52,12 @@ try {
   const reader = await login('reader');
   const outsider = await login('outsider');
   const writerHistory = listenToArchive(writer, 'GET');
+  await writer.bringToFront();
   await writer.goto(`${origin}/app/accounts/827/custom_view/57/conversations/17`, { waitUntil: 'domcontentloaded' });
   const readerHistory = listenToArchive(reader, 'GET');
+  await reader.bringToFront();
   await reader.goto(`${origin}/app/accounts/827/inbox/921/conversations/17`, { waitUntil: 'domcontentloaded' });
+  await outsider.bringToFront();
   await outsider.goto(`${origin}/app/accounts/827/inbox/921/conversations/17`, { waitUntil: 'domcontentloaded' });
 
   const readerAuth = await credentials((await readerHistory).request());
