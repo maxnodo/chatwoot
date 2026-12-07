@@ -1,0 +1,29 @@
+name: Canary Nodo WhatsApp reopening
+
+on:
+  create:
+  push:
+    branches: [codex/coc-entrada-canario-20261207]
+
+permissions:
+  contents: read
+
+jobs:
+  production-image:
+    if: github.ref == 'refs/heads/codex/coc-entrada-canario-20261207' && (github.event_name == 'create' || !github.event.created)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install Chromium test tools
+        run: |
+          npm --prefix qa/coc-respuesta-image install --no-audit --no-fund --no-save --no-package-lock @playwright/test@1.56.1
+          npm exec --prefix qa/coc-respuesta-image -- playwright install --with-deps chromium
+      - name: Canary the immutable candidate in an isolated Docker network
+        run: bash qa/coc-respuesta-image/canary.sh
