@@ -1,0 +1,1 @@
+ghcr.io/maxnodo/chatwoot@sha256:1e23aedec889050f689c0e91a0d00673ec6d78f24fbe322987d4d198292a844b 0eb21990f8b9e65a6dfad2fa74e92378abf7afec
