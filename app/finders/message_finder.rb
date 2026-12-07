@@ -13,7 +13,7 @@ class MessageFinder
   private
 
   def conversation_messages
-    @conversation.messages.with_rendering_associations
+    @conversation.messages.where(account_id: @conversation.account_id).with_rendering_associations
   end
 
   def messages
