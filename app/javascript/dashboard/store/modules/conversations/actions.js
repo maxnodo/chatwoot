@@ -75,21 +75,31 @@ const conversationListRequest = useAbortableRequest();
 // actions
 const actions = {
   getConversation: async (
-    { commit, dispatch, rootGetters },
+    { commit, dispatch, rootGetters, state },
     conversationId
   ) => {
     const accountId = rootGetters.getCurrentAccountId;
     try {
-      const response = await ConversationApi.show(conversationId);
+      const { data } = await ConversationApi.show(conversationId);
       if (rootGetters.getCurrentAccountId !== accountId) return;
+      if (data.whatsapp_history_available && data.account_id === accountId) {
+        const previous = state.allConversations.find(
+          chat => chat.id === data.id && chat.account_id === accountId
+        );
+        if (
+          previous?.whatsapp_history_available &&
+          previous.updated_at > data.updated_at
+        )
+          return;
+      }
       // API refreshes can run in the background after reconnecting. Use the
       // list merge to preserve local message state without moving the agent's
       // scroll position or marking messages as read.
-      commit(types.SET_ALL_CONVERSATION, [response.data]);
-      commit(`contacts/${types.SET_CONTACT_ITEM}`, response.data.meta.sender);
+      commit(types.SET_ALL_CONVERSATION, [data]);
+      commit(`contacts/${types.SET_CONTACT_ITEM}`, data.meta.sender);
       dispatch('conversationLabels/setConversationLabel', {
-        id: response.data.id,
-        data: response.data.labels,
+        id: data.id,
+        data: data.labels,
       });
     } catch (error) {
       // Ignore error

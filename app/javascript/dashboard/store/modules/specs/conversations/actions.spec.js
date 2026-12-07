@@ -224,6 +224,56 @@ describe('#actions', () => {
       expect(commit).not.toHaveBeenCalled();
       expect(dispatch).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { linked: true, expectedTime: 30 },
+      { linked: false, expectedTime: 20 },
+    ])(
+      'handles out-of-order detail responses for a linked conversation: $linked',
+      async ({ linked, expectedTime }) => {
+        const store = createStore({
+          state: { allConversations: [] },
+          getters: { getCurrentAccountId: () => 1 },
+          actions,
+          mutations,
+          modules: {
+            contacts: {
+              namespaced: true,
+              mutations: { SET_CONTACT_ITEM: vi.fn() },
+            },
+            conversationLabels: {
+              namespaced: true,
+              actions: { setConversationLabel: vi.fn() },
+            },
+          },
+        });
+        const responses = [];
+        axios.get.mockImplementation(
+          () =>
+            new Promise(resolve => {
+              responses.push(resolve);
+            })
+        );
+        const first = store.dispatch('getConversation', 27);
+        const second = store.dispatch('getConversation', 27);
+        const row = time => ({
+          id: 27,
+          account_id: 1,
+          whatsapp_history_available: linked,
+          updated_at: time,
+          last_activity_at: time,
+          timestamp: time,
+          meta: { sender: { id: 1 } },
+        });
+
+        responses[1]({ data: row(30) });
+        await second;
+        responses[0]({ data: row(20) });
+        await first;
+
+        expect(store.state.allConversations).toEqual([row(expectedTime)]);
+      }
+    );
   });
   describe('#muteConversation', () => {
     it('sends correct actions if API is success', async () => {
