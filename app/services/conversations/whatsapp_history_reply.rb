@@ -49,6 +49,20 @@ class Conversations::WhatsappHistoryReply
     intact_source? && contact_available?(source) && contact_available?(@destination) && source.can_reply?
   end
 
+  def resume_assistant!
+    return unless authorized?
+
+    source.with_lock do
+      next unless source.open? && source.inbox.respond_to?(:captain_assistant) && source.inbox.captain_assistant.present?
+      next if source.assignee_id.present? && source.assignee_id != @user.id
+
+      source.update!(status: :pending, assignee: nil)
+    end
+  rescue ActiveRecord::RecordNotFound
+    # The source can disappear independently of the destination.
+    nil
+  end
+
   def submit!(request_id, content)
     raise Pundit::NotAuthorizedError unless authorized?
     raise InvalidIntent unless valid_intent?(request_id, content)

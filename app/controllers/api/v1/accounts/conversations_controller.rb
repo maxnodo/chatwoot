@@ -83,6 +83,14 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def toggle_status
+    was_resolved = @conversation.resolved?
+    Conversation.transaction do
+      apply_status_change
+      resume_linked_whatsapp_assistant if @conversation.resolved? && !was_resolved
+    end
+  end
+
+  def apply_status_change
     # FIXME: move this logic into a service object
     if bot_handoff?
       @conversation.bot_handoff!
@@ -94,6 +102,7 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     end
     handle_human_open if @conversation.open? && Current.user.is_a?(User)
   end
+  private :apply_status_change
 
   def bot_handoff?
     return false unless Current.user.is_a?(AgentBot)
@@ -184,6 +193,15 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   def set_conversation_status
     @conversation.status = params[:status]
     @conversation.snoozed_until = parse_date_time(params[:snoozed_until].to_s) if params[:snoozed_until]
+  end
+
+  def resume_linked_whatsapp_assistant
+    return unless Current.user.is_a?(User)
+
+    projection = Conversations::WhatsappHistoryProjection.new(user: Current.user)
+    return unless projection.available_for?(@conversation)
+
+    Conversations::WhatsappHistoryReply.new(user: Current.user, destination: @conversation, projection: projection).resume_assistant!
   end
 
   def handle_human_open

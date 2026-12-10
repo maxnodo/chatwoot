@@ -27,6 +27,32 @@ RSpec.describe 'Projected WhatsApp history', type: :request do
     create(:installation_config, name: Conversations::WhatsappHistoryProjection::CONFIG_NAME, locked: true, value: config)
   end
 
+  context 'when resolving the mapped conversation' do
+    before do
+      source.update!(status: :open)
+      assistant = create(:captain_assistant, account: source_account)
+      create(:captain_inbox, inbox: source.inbox, captain_assistant: assistant)
+    end
+
+    it 'returns the linked WhatsApp conversation to Captain for an authorized agent' do
+      create(:account_user, account: source_account, user: first_viewer, role: :administrator)
+
+      post "#{conversation_path}/toggle_status", params: { status: 'resolved' }, headers: first_viewer.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(destination.reload).to be_resolved
+      expect(source.reload).to be_pending
+    end
+
+    it 'keeps the source open when a history viewer lacks access to the source account' do
+      post "#{conversation_path}/toggle_status", params: { status: 'resolved' }, headers: second_viewer.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(destination.reload).to be_resolved
+      expect(source.reload).to be_open
+    end
+  end
+
   it 'exposes the history capability on the mapped conversation for the configured viewers' do
     get conversation_path, headers: first_viewer.create_new_auth_token
     expect(response.parsed_body['whatsapp_history_available']).to be true
